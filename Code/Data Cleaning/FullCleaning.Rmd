@@ -1,0 +1,436 @@
+---
+title: "Full Clean"
+output: html_document
+date: "2026-02-27"
+editor_options: 
+  chunk_output_type: console
+---
+
+# Data & Library Loading
+
+```{r}
+library(janitor)
+library(naniar)
+library(patchwork)
+library(tidyverse)
+```
+
+```{r}
+clean_demo <- read_csv("Data/Demographics/demo_clean.csv")
+id_matches <- read_csv("Data/expanded_id_matches.csv")
+attendance <- read_csv("Data/Attendance/full_attendance_rates.csv")
+grades <- read_csv("Data/Grades/nhs_nms_grades.csv")
+adsis <- read_csv("Data/ADSIS/fulladsis.csv")
+survey <- read_csv("Data/survey_result_changes.csv")
+incidents <- read_csv("Data/Behavior/Behavior_Data_2025.csv") #only 2024-25
+
+mca <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Data/MCA/tidyestMCAfull.csv")
+act <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Data/ACT/act.csv")
+```
+
+# Dataset Consolidation
+
+## ID Matches
+
+```{r}
+clean_id_matches <- id_matches |>
+  clean_names()
+```
+
+## Attendance
+
+```{r}
+clean_attendance <- attendance |>
+  mutate(absent_rate = absence_total / days_possible,
+         state_ede_number = case_when(
+      str_length(state_ede_number) == 10 ~ str_c("000", state_ede_number), 
+      str_length(state_ede_number) == 11 ~ str_c("00", state_ede_number),
+      str_length(state_ede_number) == 12 ~ str_c("0", state_ede_number),
+      TRUE ~ state_ede_number)) |>
+  filter(year != 2021) |>
+  select(state_ede_number, year, school_fullname, excused_rate, unexcused_rate, absent_rate) |>
+  group_by(state_ede_number, year) |>
+  slice(1)
+```
+
+## Grades
+
+```{r}
+clean_grades <- grades
+```
+
+## ADSIS
+
+```{r}
+clean_adsis <- adsis |>
+  select(student_id, school_year, adsis_service_hours, math_service, reading_service, behavior_service)
+```
+
+## Survey
+
+```{r}
+clean_survey <- survey
+```
+
+## Incidents
+
+```{r}
+clean_incidents <- incidents |>
+  mutate(state_ede_number = as.character(state_ede_number))
+```
+
+## MCA
+
+```{r}
+mca_full <- mca |>
+  mutate(year = case_when(year_taken == "23-24" ~ 2024,
+                          year_taken == "24-25" ~ 2025,
+                          .default = NA),
+         grade_enrolled = as.numeric(grade_enrolled)) |>
+  filter(as.numeric(grade_enrolled) > 5)
+
+
+clean_demo |> 
+  left_join(mca_full, join_by("state_student_id" == "state_student_id", 
+                              "school_year" == "year"))
+```
+
+
+# Full Table Creation
+
+```{r}
+full_table <- clean_demo |>
+  left_join(clean_id_matches, join_by(state_student_id == state_ede_number)) |>
+  left_join(clean_attendance, join_by(state_student_id == state_ede_number, school_year == year), relationship = "many-to-many") |>
+  left_join(clean_grades, join_by(state_student_id == state_ede_number, school_year == School_Year), relationship = "many-to-many") |>
+  left_join(clean_adsis, join_by(state_student_id == student_id, school_year), relationship = "many-to-many") |>
+  left_join(clean_survey, join_by(state_student_id == state_ede_number, school_year), relationship = "many-to-many") |>
+  left_join(clean_incidents, join_by(state_student_id == state_ede_number, school_year == year)) |>
+  left_join(mca_full, join_by("state_student_id" == "state_student_id", 
+                              "school_year" == "year")) |> 
+  left_join(act, join_by("state_student_id" == "state_id",
+                         "school_year" == "year")) |>
+  distinct(state_student_id, school_year, .keep_all = TRUE) |> 
+  rename(state_ede_number = state_student_id) |>
+  # seeing difference between gender and sex
+  mutate(gender = case_when(is.na(gender.y) & !is.na(gender.x) ~ gender.x,
+                            !is.na(gender.y) & is.na(gender.x) ~ gender.y,
+                            !is.na(gender.y) & !is.na(gender.x) ~ gender.x,
+                            .default = NA),
+         gender = case_when(gender == "Male" ~ "M",
+                            gender == "Female" ~ "F",
+                            gender == "Other Responses" ~ "Other",
+                            .default = NA),
+         sex_gen_identity = case_when(sex != gender ~ "Different",
+                                      sex == gender ~ "Same",
+                                      is.na(gender) | is.na(sex) ~ "Unknown",
+                                      .default = NA),
+         adsis_service_hours = ifelse(is.na(adsis_service_hours), 0, adsis_service_hours),
+         math_service = ifelse(is.na(math_service), "N", math_service),
+         reading_service = ifelse(is.na(reading_service), "N", reading_service),
+         behavior_service = ifelse(is.na(behavior_service), "N", behavior_service),
+         pct_off = ifelse(is.na(pct_off), 0, pct_off)) |> 
+  replace_na(list(
+    num_incidents = 0.0,
+    pct_off = 0.0,
+    pct_classroom = 0.0,
+    pct_hallway = 0.0,
+    pct_playground = 0.0,
+    pct_cafeteria = 0.0,
+    pct_other = 0.0,
+    noncompliance = 0.0,
+    interpersonal = 0.0,
+    safety = 0.0
+    )) |> 
+  select(-year_taken, -other_id, -internal_id, -date_taken, -act_id, -test_date, -`gender.x`, -`gender.y`, -ell, -school_enrolled) |> 
+    mutate(year_gpa = round(Year_GPA, 2)) |> 
+  replace_na(list(
+    social_skills_level = "Not Evaluated",
+    ss_domain_self_awareness_level = "Not Evaluated",
+    ss_domain_self_management_level = "Not Evaluated",
+    ss_domain_social_awareness_level = "Not Evaluated",
+    ss_domain_relationship_skills_level = "Not Evaluated",
+    ss_domain_responsible_decision_making_level = "Not Evaluated",
+    internalizing_emotional_behaviors_i_ebc_level = "Not Evaluated",
+    externalizing_emotional_behaviors_e_ebc_level = "Not Evaluated",
+    emotional_behaviors_concern_recommended_follow_up = "Not Evaluated",
+    ss_change = "Not Evaluated",
+    internalizing_change = "Not Evaluated",
+    externalizing_change = "Not Evaluated",
+    followup_change = "Not Evaluated"
+                  )) |> 
+  select(-grade, -grade_enrolled, -ethnicity) |>
+  filter(e_w_grad_yr - school_year <= 6) |> 
+  filter(school_fullname != "FUDGE" | is.na(school_fullname)) |> 
+  select(-grad_year, -special_ed_evaluation, -special_ed_summary, -pct_parent_notified, -pct_incident)
+
+#write_csv(full_table, "Data/full_table_4.csv")
+```
+
+```{r}
+#| label: Adding on Attendance
+
+
+full_table_4 <- read_csv("Data/full_table_4.csv")
+
+full_att <- read_csv("Data/Attendance/full_attendance.csv")
+
+clean_attendance_NHS <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Data/Attendance/clean_attendance_NHS.csv")
+
+a <- clean_attendance_NHS |>
+  select(state_ede_number, year, excused_rate, unexcused_rate, absent_rate) |>
+  rename(school_year = year)
+  
+full_table_w_att <- full_table |>
+  left_join(a, by = c("state_ede_number", "school_year")) |>
+  distinct(state_ede_number, school_year, .keep_all = TRUE) |>
+  mutate(excused_rate = if_else(is.na(excused_rate.x), excused_rate.y, excused_rate.x),
+      unexcused_rate = if_else(is.na(unexcused_rate.x), unexcused_rate.y, unexcused_rate.x), 
+      absent_rate = if_else(is.na(absent_rate.x), absent_rate.y, absent_rate.x)) |>
+  select(-excused_rate.x, -excused_rate.y, -unexcused_rate.x, -unexcused_rate.y, -absent_rate.x, -absent_rate.y) |>
+  filter(!is.na(sped)) |>
+  filter(!is.na(excused_rate))
+
+full_table <- full_table_w_att
+
+#write_csv(full_table, "Data/full_table_4_1.csv")
+
+```
+
+
+
+```{r}
+#| label: Data Definition 2025
+
+
+SAMPLE_SIZE <- 50
+
+nhs_25 <- full_table |>
+  mutate(composite = as.numeric(composite)) |>
+  filter(school_year == "2025",
+         !is.na(composite),
+         !is.na(Year_GPA)) |>
+  mutate(gpa_z = (Year_GPA - mean(Year_GPA)) / sd(Year_GPA),
+         act_z = (composite - mean(composite)) / sd(composite),
+         diff = act_z - gpa_z,
+         abs_diff = abs(act_z - gpa_z))
+
+control <- nhs_25 |>
+  slice_min(abs_diff, n = SAMPLE_SIZE) |>
+  select(state_ede_number)
+
+unexpected_achievers <- nhs_25 |>
+  slice_max(diff, n = SAMPLE_SIZE) |>
+  select(state_ede_number)
+
+nhs_25_achievers <- nhs_25 |>
+  mutate(group = case_when(state_ede_number %in% control$state_ede_number ~ "Control",
+                           state_ede_number %in% unexpected_achievers$state_ede_number ~ "Unexpected Achiever",
+                           .default = "No Group"))
+
+plot_25 <- nhs_25_achievers |>
+  ggplot(aes(x = act_z, 
+             y = gpa_z,
+             color = group)) +
+  geom_point() +
+  geom_abline(intercept = 0, 
+              slope = 1, 
+              color = "black", 
+              linetype = "dashed",
+              ) +
+  labs(title = "2024-2025",
+       x = "ACT Z-Score",
+       y = "GPA Z-Score",
+       color = "Group")
+```
+
+
+```{r}
+#| label: Data Definition 2024
+
+nhs_24 <- full_table |>
+  mutate(composite = as.numeric(composite)) |>
+  filter(school_year == "2024",
+         !is.na(composite),
+         !is.na(Year_GPA)) |>
+  filter(!state_ede_number %in% nhs_25_achievers$state_ede_number) |> 
+  mutate(gpa_z = (Year_GPA - mean(Year_GPA)) / sd(Year_GPA),
+         act_z = (composite - mean(composite)) / sd(composite),
+         diff = act_z - gpa_z,
+         abs_diff = abs(act_z - gpa_z))
+
+control <- nhs_24 |>
+  slice_min(abs_diff, n = SAMPLE_SIZE) |>
+  select(state_ede_number)
+
+unexpected_achievers <- nhs_24 |>
+  slice_max(diff, n = SAMPLE_SIZE) |>
+  select(state_ede_number)
+
+nhs_24_achievers <- nhs_24 |>
+  mutate(group = case_when(state_ede_number %in% control$state_ede_number ~ "Control",
+                           state_ede_number %in% unexpected_achievers$state_ede_number ~ "Unexpected Achiever",
+                           .default = "No Group"))
+
+plot_24 <- nhs_24_achievers |>
+  ggplot(aes(x = act_z, 
+             y = gpa_z,
+             color = group)) +
+  geom_point() +
+  geom_abline(intercept = 0, 
+              slope = 1, 
+              color = "black", 
+              linetype = "dashed",
+              ) +
+  labs(title = "2023-2024",
+       x = "ACT Z-Score",
+       y = "GPA Z-Score",
+       color = "Group")
+```
+
+```{r}
+#| label: Data Definition 2023
+
+nhs_23 <- full_table |>
+  mutate(composite = as.numeric(composite)) |>
+  filter(school_year == "2023",
+         !is.na(composite),
+         !is.na(Year_GPA)) |>
+  filter(!state_ede_number %in% nhs_24_achievers$state_ede_number) |> 
+  mutate(gpa_z = (Year_GPA - mean(Year_GPA)) / sd(Year_GPA),
+         act_z = (composite - mean(composite)) / sd(composite),
+         diff = act_z - gpa_z,
+         abs_diff = abs(act_z - gpa_z))
+
+control <- nhs_23 |>
+  slice_min(abs_diff, n = SAMPLE_SIZE) |>
+  select(state_ede_number)
+
+unexpected_achievers <- nhs_23 |>
+  slice_max(diff, n = SAMPLE_SIZE) |>
+  select(state_ede_number)
+
+nhs_23_achievers <- nhs_23 |>
+  mutate(group = case_when(state_ede_number %in% control$state_ede_number ~ "Control",
+                           state_ede_number %in% unexpected_achievers$state_ede_number ~ "Unexpected Achiever",
+                           .default = "No Group"))
+
+nhs_23_achievers |> 
+  count(group)
+
+plot_23 <- nhs_23_achievers |>
+  ggplot(aes(x = act_z, 
+             y = gpa_z,
+             color = group)) +
+  geom_point() +
+  geom_abline(intercept = 0, 
+              slope = 1, 
+              color = "black", 
+              linetype = "dashed",
+              ) +
+  labs(title = "2022-2023",
+       x = "ACT Z-Score",
+       y = "GPA Z-Score",
+       color = "Group")
+```
+
+```{r}
+#| label: Data Definition 2022
+
+full_table |> 
+  count(school_year)
+
+nhs_22 <- full_table |>
+  mutate(composite = as.numeric(composite)) |>
+  filter(school_year == "2022",
+         !is.na(composite),
+         !is.na(Year_GPA)) |>
+  filter(!state_ede_number %in% nhs_23_achievers$state_ede_number) |> 
+  mutate(gpa_z = (Year_GPA - mean(Year_GPA)) / sd(Year_GPA),
+         act_z = (composite - mean(composite)) / sd(composite),
+         diff = act_z - gpa_z,
+         abs_diff = abs(act_z - gpa_z))
+
+control <- nhs_22 |>
+  slice_min(abs_diff, n = SAMPLE_SIZE) |>
+  select(state_ede_number)
+
+unexpected_achievers <- nhs_22 |>
+  slice_max(diff, n = SAMPLE_SIZE) |>
+  select(state_ede_number)
+
+nhs_22_achievers <- nhs_22 |>
+  mutate(group = case_when(state_ede_number %in% control$state_ede_number ~ "Control",
+                           state_ede_number %in% unexpected_achievers$state_ede_number ~ "Unexpected Achiever",
+                           .default = "No Group"))
+
+plot_22 <- nhs_22_achievers |>
+  ggplot(aes(x = act_z, 
+             y = gpa_z,
+             color = group)) +
+  geom_point() +
+  geom_abline(intercept = 0, 
+              slope = 1, 
+              color = "black", 
+              linetype = "dashed",
+              ) +
+  labs(title = "2021-2022",
+       x = "ACT Z-Score",
+       y = "GPA Z-Score",
+       color = "Group")
+```
+
+
+```{r}
+#| label: Joining Cohorts Per Year Plot
+
+plot_22 <- plot_22 + theme_minimal() + scale_x_continuous(limits = c(-3, 2)) + theme(legend.position = "bottom") +
+theme(legend.direction = "horizontal") + labs(color = "") + guides(color = guide_legend(override.aes = list(size = 3)))
+plot_23 <- plot_23 + theme_minimal() + scale_x_continuous(limits = c(-3, 2)) + theme(legend.position = "bottom") +
+theme(legend.direction = "horizontal") + labs(color = "") + guides(color = guide_legend(override.aes = list(size = 3)))
+plot_24 <- plot_24 + theme_minimal() + scale_x_continuous(limits = c(-3, 2)) + theme(legend.position = "bottom") +
+theme(legend.direction = "horizontal") + labs(color = "") + guides(color = guide_legend(override.aes = list(size = 3)))
+plot_25 <- plot_25 + theme_minimal() + scale_x_continuous(limits = c(-3, 2)) + theme(legend.position = "bottom") +
+theme(legend.direction = "horizontal") + labs(color = "") + guides(color = guide_legend(override.aes = list(size = 3)))
+
+
+(plot_22 | plot_23 | plot_24 | plot_25) + plot_layout(guides = 'collect', axes = 'collect') & theme(legend.position = 'bottom') & plot_annotation("Comparing GPA and ACT Z-Scores")
+
+```
+
+
+```{r}
+#| label: Joining Cohorts Per Year
+
+all_cohorts <- bind_rows(nhs_22_achievers, nhs_23_achievers, nhs_24_achievers, nhs_25_achievers)
+
+#write_csv(all_cohorts, "Data/all_cohorts.csv")
+
+important_cohorts <- all_cohorts |> 
+  filter(group != "No Group")
+
+important_cohorts |>
+  distinct(state_ede_number, .keep_all = T) |>
+  count(group)
+
+#write_csv(important_cohorts, "Data/important_cohorts.csv")
+
+full_table |>
+  mutate(year = e_w_grad_yr - school_year) |>
+  filter()
+  filter(is.na(composite))
+
+```
+
+
+
+# Sanity Checking
+
+```{r}
+vis_miss(important_cohorts)
+vis_miss(full_table_2_1_sample)
+```
+
+
+
+

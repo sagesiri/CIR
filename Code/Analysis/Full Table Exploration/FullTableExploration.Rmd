@@ -1,0 +1,252 @@
+---
+output: html_document
+editor_options: 
+  chunk_output_type: console
+---
+
+# Library and Data Loading
+
+```{r}
+#| label: Library Loading
+#| include: false
+
+library(tidyverse)
+library(janitor)
+library(readr)
+library(ggplot2)
+library(readr)
+library(lubridate)
+library(scales)
+library(GGally)
+library(readxl)
+```
+
+
+# Simple EDA
+
+```{r}
+full_table_with_cohort |> 
+  distinct(state_ede_number, .keep_all = TRUE) |> 
+  count(Cohort_Spec)
+
+sample_full_table_with_cohort |>
+  count(state_ede_number) |>
+  arrange((desc(n)))
+
+full_table_with_cohort |>
+  distinct(state_ede_number)
+
+full_table_with_cohort |> 
+  filter(is.na(school_fullname)) |> 
+  count(School_Year)
+
+full_table |> 
+  count(state_ede_number) |> 
+  arrange(desc(n)) |> 
+  ggplot(aes(x=n)) +
+  geom_histogram()
+```
+
+# Distribution of Grad Year
+
+```{r}
+sample_full_table |>
+  distinct(state_ede_number, School_Year, Semester, .keep_all = TRUE) |> 
+  ggplot(aes(x=grad_year)) +
+  geom_histogram()
+```
+
+# Boxplot for Year GPA for each school
+
+```{r}
+# ~2000 NA values for school name... (maybe we don't care)
+sample_full_table_with_cohort |>
+  distinct(state_ede_number, School_Year, Semester, .keep_all = TRUE) |> 
+  ggplot(aes(x=Year_GPA, y=school_fullname)) +
+  geom_boxplot()
+
+```
+
+# Pairs Plot
+
+```{r}
+full_table |> 
+  mutate(lexile_scale_no_grade = lexile_scale_score %% 100,
+         composite_numeric = as.numeric(composite)) |>
+  select(Year_GPA, absent_rate, lexile_scale_no_grade, social_skills_percentile_rank) |>
+  ggpairs()
+```
+
+# Absences vs. GPA: Cohort
+
+```{r} 
+sample_full_table_with_cohort |>
+  ggplot(aes(x = unexcused_rate^2, 
+             y = Year_GPA,
+             color = Cohort_Spec)) +
+  geom_point(alpha = 0.1) +
+  geom_smooth(method = "lm", se=FALSE) +
+  xlim(0, 40) +
+  labs(title = "Unexcused Rate vs. GPA by Year",
+       x = "Unexcused Rate ^2",
+       y = "Year GPA") +
+  facet_wrap(~School_Year)
+```
+
+# MCA vs. GPA: Cohort
+
+```{r}
+sample_full_table_with_cohort |>
+  ggplot(aes(x = Year_GPA, 
+             y = lexile_scale_score %% 100,
+             color = Cohort_Spec)) +
+  geom_point(alpha = 0.1) +
+  geom_smooth(method = "lm", se=FALSE) +
+  labs(title = "GPA vs. MCA Lexile Score",
+       x = "GPA",
+       y = "MCA Lexile Scale Score")
+
+full_table_with_cohort |>
+  ggplot(aes(x = Year_GPA, 
+             y = lexile_scale_score %% 100)) +
+  geom_point(alpha = 0.1) +
+  geom_smooth(method = "lm", se=FALSE) +
+  labs(title = "GPA vs. MCA Lexile Score",
+       x = "GPA",
+       y = "MCA Lexile Scale Score")
+
+full_table_with_cohort |>
+  ggplot(aes(x = Year_GPA, 
+             y = lexile_scale_score %% 100)) +
+  geom_point(alpha = 0.1) +
+  geom_smooth(method = "lm", se=FALSE) +
+  labs(title = "GPA vs. MCA Lexile Score",
+       x = "GPA",
+       y = "MCA Lexile Scale Score")
+```
+
+# ACT vs. GPA: Cohort
+
+```{r}
+sample_full_table_with_cohort |>
+  ggplot(aes(x = Year_GPA, 
+             y = as.numeric(composite),
+             color = Cohort_Spec)) +
+  geom_point(alpha = 0.1) +
+  geom_smooth(method = "lm", se=FALSE) +
+  labs(title = "GPA vs. ACT Composite",
+       x = "GPA",
+       y = "ACT Composite Score")
+
+full_table_with_cohort |>
+  ggplot(aes(x = Year_GPA, 
+             y = as.numeric(composite))) +
+  geom_point(alpha = 0.1) +
+  geom_smooth(method = "lm", se=FALSE) +
+  labs(title = "GPA vs. ACT Composite",
+       x = "GPA",
+       y = "ACT Composite Score")
+```
+
+# Social Skills vs. GPA: Cohort
+
+```{r}
+sample_full_table_with_cohort |>
+  ggplot(aes(x = Year_GPA, 
+             y = social_skills_percentile_rank,
+             color = Cohort_Spec)) +
+  geom_point(alpha = 0.5) +
+  geom_smooth(method = "lm", se=FALSE) +
+  labs(title = "GPA vs. Social Skills",
+       x = "GPA",
+       y = "Social Skills Percentile Rank",
+       color = "Cohort")
+```
+
+# Resilience Behaviors vs. GPA: Cohort
+
+```{r}
+sample_full_table_with_cohort |>
+  filter(!is.na(resilience_behaviors_index)) |>
+  ggplot(aes(x = Year_GPA, 
+             y = resilience_behaviors_index,
+             color = Cohort_Spec)) +
+  geom_boxplot() +
+  labs(title = "GPA vs. Resilience Behaviors",
+       x = "GPA",
+       y = "Resilience Behaviors Index",
+       color = "Cohort")
+```
+
+# Stress Management vs. GPA: Cohort
+
+```{r}
+sample_full_table_with_cohort |>
+  filter(!is.na(stress_management_skills_level)) |>
+  ggplot(aes(x = Year_GPA, 
+             y = stress_management_skills_level,
+             color = Cohort_Spec)) +
+  geom_boxplot() +
+  labs(title = "GPA vs. Stress Management",
+       x = "GPA",
+       y = "Stress Management Index",
+       color = "Cohort")
+```
+
+# Internalizing Emotions Score vs. GPA: Cohort
+
+```{r}
+sample_full_table_with_cohort |>
+  filter(!is.na(internalizing_emotional_behaviors_i_ebc_percentile_rank)) |>
+  ggplot(aes(x = Year_GPA, 
+             y = internalizing_emotional_behaviors_i_ebc_percentile_rank,
+             color = Cohort_Spec)) +
+  geom_point() +
+  geom_smooth(method = "lm", se = FALSE) +
+  labs(title = "GPA vs. Internalizing Emotions",
+       x = "GPA",
+       y = "Internalizing Emotions",
+       color = "Cohort")
+```
+
+```{r}
+sample_full_table_with_cohort$internalizing_emotional_behaviors_i_ebc_level <-
+  factor(sample_full_table_with_cohort$internalizing_emotional_behaviors_i_ebc_level,
+         levels = c("No Concern", "Possible Concern", "Concern"))
+
+sample_full_table_with_cohort |>
+  filter(!is.na(internalizing_emotional_behaviors_i_ebc_level)) |>
+  ggplot(aes(x = Year_GPA, 
+             y = internalizing_emotional_behaviors_i_ebc_level,
+             color = Cohort_Spec)) +
+  geom_boxplot() +
+  labs(title = "GPA vs. Internalizing Emotions",
+       x = "GPA",
+       y = "Internalizing Emotions",
+       color = "Cohort")
+```
+
+# Recommended Healthcare Service vs. GPA
+
+```{r}
+sample_full_table_with_cohort |>
+  filter(!is.na(emotional_behaviors_concern_recommended_follow_up)) |>
+  ggplot(aes(x = Year_GPA,
+             y = emotional_behaviors_concern_recommended_follow_up,
+             color = Cohort_Spec)) +
+  geom_boxplot() +
+    labs(title = "GPA vs. Recommended Follow Up",
+       x = "GPA",
+       y = "Recommended Follow Up",
+       color = "Cohort")
+```
+
+**Models**
+
+```{r}
+prelim_model <- lm(Year_GPA ~ unexcused_rate + lexile_scale_score %% 100 + internalizing_emotional_behaviors_i_ebc_percentile_rank, data = sample_full_table)
+
+summary(prelim_model)
+```
+
+

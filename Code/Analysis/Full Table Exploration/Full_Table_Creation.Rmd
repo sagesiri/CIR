@@ -1,0 +1,157 @@
+---
+output: html_document
+editor_options: 
+  chunk_output_type: console
+---
+
+
+
+# Library and Data Loading
+
+```{r}
+#| label: Library Loading
+#| include: false
+
+library(tidyverse)
+library(janitor)
+library(readr)
+library(ggplot2)
+library(readr)
+library(lubridate)
+library(scales)
+library(GGally)
+library(readxl)
+```
+
+
+```{r}
+grades <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Data/Grades/nhs_nms_grades.csv")
+attendance <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Data/Attendance/nhs_nms_attendance.csv")
+mca <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Data/MCA/tidyestMCAfull.csv")
+act <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Data/ACT/act.csv")
+survey_student <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Data/Surveys/student_survey.csv")
+
+Preferred_and_Home_Language_ <- read_excel("/home/rstudio/users/roback/Northfield_Schools/Data/Preferred and Home Language .xlsx")
+Dyslexia_screener <- read_excel("/home/rstudio/users/roback/Northfield_Schools/Data/Dyslexia screener.xlsx")
+
+Preferred_and_Home_Language_ <- Preferred_and_Home_Language_ |> 
+  clean_names() |> 
+  select(language, state_ede_number)
+
+Dyslexia_screener <- Dyslexia_screener |> 
+  clean_names() |>
+  mutate(school_year = str_extract(school_year, "\\d\\d$"), school_year = str_c(20, school_year)) |>
+  mutate(school_year = as.numeric(school_year))
+
+demo_clean <- read_csv("Data/Demographics/demo_clean.csv")
+```
+
+```{r}
+mca_full <- mca |>
+  mutate(year = case_when(year_taken == "23-24" ~ 2024,
+                          year_taken == "24-25" ~ 2025,
+                          .default = NA),
+         grade_enrolled = as.numeric(grade_enrolled)) |>
+  filter(as.numeric(grade_enrolled) > 5)
+
+survey_student <- survey_student |>
+  mutate(state_student_number = format(state_student_number, scientific = FALSE),
+         state_student_number = as.character(state_student_number))
+```
+
+# Full Table Definition
+
+```{r}
+full_table <- grades |>
+  full_join(attendance, join_by("state_ede_number", 
+                                "School_Year" == "year", 
+                                "grad_year")) |>
+  left_join(mca_full, join_by("state_ede_number" == "state_student_id", 
+                              "School_Year" == "year")) |>
+  left_join(act, join_by("state_ede_number" == "state_id",
+                         "School_Year" == "year")) |>
+  left_join(survey_student, join_by("state_ede_number" == "state_student_number", 
+                                    "School_Year" == "year",
+                                    "Semester" == "semester")) |>
+  mutate(gender = case_when(!is.na(gender.x) ~ gender.x,
+                            !is.na(gender.y) ~ gender.y,
+                            .default = NA),
+         ethnicity = case_when(!is.na(federal_ethnicity) ~ federal_ethnicity,
+                            !is.na(ethnicity) ~ ethnicity,
+                            .default = NA)) |>
+  select(-federal_ethnicity, -gender.x, -gender.y, -school_enrolled, -year_taken, -act_id, -student_number) |>
+  distinct(state_ede_number, School_Year, Semester, Description, .keep_all = TRUE) |> 
+  left_join(Preferred_and_Home_Language_) |> 
+  mutate(language = ifelse(is.na(language), "ENGLISH", language)) |> 
+  left_join(Dyslexia_screener |>
+              mutate(grad_year = as.numeric(grad_year)), join_by("state_ede_number",
+                                                                 "School_Year" == "school_year", 
+                                                                 "grad_year")) |>
+  distinct(state_ede_number, School_Year, Semester, .keep_all = TRUE) |>
+  select(-Grade, -Code, -Description, -Grade_Numeric)
+
+a <- full_table |>
+    filter(is.na(days_excused))
+
+a |> 
+  count(grad_year) 
+  
+# Something to do with switching from MS to HS, attendance data is the issue and doesn't exist
+# This student has records for NMS Attendance, doesn't have anything for NHS. 
+# Def an issue with the attendance and not our joining. Maybe attendance cleaning
+b <- full_table |> 
+  filter(state_ede_number == "0659270000057")
+  
+
+#write_csv(full_table, "Data/full_table_2.csv")
+
+# Adding in Cohort!
+
+full_table_with_cohort <- full_table |> 
+  mutate(Cohort_Spec = case_when(state_ede_number%in%high_GPA_low_test$state_ede_number ~ "High GPA Low Test",
+                   state_ede_number%in%low_GPA_high_test$state_ede_number ~ "Low GPA High Test",
+                   .default = "Non-Cohort"),
+         Cohort = ifelse(Cohort_Spec != "Non-Cohort", "Cohort", "Non-Cohort"))
+```
+
+
+#Adding demographics to full_table_2
+
+
+```{r}
+full_table_scaled <- full_table_with_cohort |>
+  filter(!is.na(lexile_scale_score) | !is.na(composite)) |> 
+  drop_na(Year_GPA) |>
+  mutate(scale_score_l = str_extract(lexile_scale_score, "\\d\\d$"),
+         scale_score_l = as.numeric(scale_score_l)/99,
+         scaled_gpa = Semester_GPA/4,
+         scaled_act = as.numeric(composite)/36) |>
+  mutate(scale_total = scale_score_l + scaled_gpa) |>
+  mutate(diff = case_when(!is.na(scale_score_l) ~ scale_score_l - scaled_gpa,
+                          !is.na(scaled_act) ~ scaled_act - scaled_gpa,
+                          .default = NA),
+         Cohort = case_when(diff < -0.3 ~ "High GPA-Low Test Scores Cohort",
+                            diff > 0.3 ~ "Low GPA-High Test Scores Cohort",
+                            .default = "Non-Cohort"))
+```
+
+```{r}
+ids <- full_table_with_cohort |> 
+    distinct(state_ede_number)
+
+ids_sample <- ids |> 
+  slice_sample(n=100)
+```
+
+# Sample Selection
+
+```{r}
+set.seed(12345)
+sample_full_table <- full_table |>
+  group_by(state_ede_number) |> 
+  sample_frac(0.1)
+
+sample_full_table_with_cohort <- full_table_with_cohort |>
+  select(-Grade, -Code, -Grade_Numeric, -Description) |> 
+  filter(state_ede_number %in% ids_sample$state_ede_number)
+```

@@ -1,0 +1,180 @@
+---
+output: html_document
+editor_options: 
+  chunk_output_type: console
+---
+
+# Library and Data Loading
+
+```{r}
+#| label: Library Loading
+#| include: false
+
+library(tidyverse)
+library(janitor)
+library(readr)
+library(ggplot2)
+library(readr)
+library(lubridate)
+library(scales)
+library(GGally)
+library(readxl)
+```
+
+
+```{r}
+Behavior_Data <- read_excel("/home/rstudio/users/roback/Northfield_Schools/Data/Behavior/Behavior_Incidents.xlsx")
+
+Behavior_Data_22 <- read_excel("Data/Behavior/21.22 Incident Data.xlsx")
+Behavior_Data_23 <- read_excel("Data/Behavior/22.23 Incident Data.xlsx")
+Behavior_Data_24 <- read_excel("Data/Behavior/23.24 Incident Table.xlsx")
+```
+
+```{r}
+
+Behavior_Clean_25 <- Behavior_Data |>
+  select(`Offense Date`, Offense, `Off/Ref`, `Location Description`, Action, `Offense ID`, `Parent Notified`, `Sch Yr`, `School Name`, Incident, `State/EDE #`) |> 
+  clean_names() |> 
+  arrange(state_ede_number, offense_date, action) |> 
+  distinct(state_ede_number, offense_date, .keep_all = 
+             TRUE) |> 
+  filter(sch_yr != 2026) |> 
+  rename(year = sch_yr)
+  
+
+
+CLEAN_BEHAVIOR_DATA <- function(behavior_dataset) {behavior_dataset |> 
+  select(Occurrence, `Primary Incident Type`, `Primary Incident Behavior`, Location, `School Year`, `State ID`) |> 
+  clean_names() |> 
+  arrange(state_id, occurrence) |> 
+  rename(off_ref = primary_incident_type,
+         offense = primary_incident_behavior,
+         offense_date = occurrence,
+         location_description = location,
+         year = school_year,
+         state_ede_number = state_id
+         ) |> 
+  mutate(offense = str_remove_all(offense, " - Offense")) |> 
+  mutate(year = str_extract(year, "(?<=-).*"))
+  
+}
+
+```
+
+```{r}
+
+TIDY_BEHAVIOR_DATA <- function(behavior_dataset) {behavior_dataset |> 
+  mutate(offense = case_when(
+    offense %in% c(
+      "Tardy",
+      "Absence Unexcused",
+      "Excessive Absences",
+      "Truancy",
+      "Dishonesty/Scholastic",
+      "Unauthorized Areas",
+      "Technology/Telecom Misuse",
+      "CELL PHONE VIOLATION",
+      "CELL PHONE VIOLATION 4+",
+      "False Reporting/ Misrepresent",
+      "DRESS CODE VIOLATION",
+      "MASK VIOLATION",
+      "Missed Detention",
+      "Transportation-District Policy",
+      "Vehicle, Unauthorized Parking"
+    ) ~ "Noncompliance",
+    
+    offense %in% c(
+      "DISRESPECTFUL BEHAVIOR",
+      "Disruptive Behavior",
+      "Offensive Behavior",
+      "Insubordination",
+      "Abuse, Verbal",
+      "Bullying",
+      "Harassment",
+      "HARASSMENT RACE",
+      "HARASSMENT SEX",
+      "HARASSMENT SEXUAL ORIENTATION",
+      "HARASSMENT GENDER/IDENTITY",
+      "BULLYING RACE",
+      "HARASSMENT RELIGION"
+    ) ~ "Interpersonal",
+    
+    offense %in% c(
+      "Assault, Physical",
+      "Fighting",
+      "Aggravated Assault",
+      "Sexual Misconduct",
+      "THREAT W/O WEAPON",
+      "THREAT W/WEAPON",
+      "Direct/Indirect Threat",
+      "Vandalism, Minor Acts",
+      "Theft, Receiving/Poss Stolen",
+      "Burglary",
+      "Alcohol/Chemicals Possess/Use",
+      "Alco/Chem, Possess Intent Sell",
+      "Tobacco Possession",
+      "Weapons (Exclusive of Firearm)",
+      "Fireworks/Ammunition",
+      "Trespassing",
+      "SAFETY VIOLATION"
+    ) ~ "Safety",
+    
+    TRUE ~ offense
+  )) |> 
+  group_by(state_ede_number, year) |> 
+  summarize(
+    num_incidents = n(),
+    pct_off = sum(off_ref == "Offense") / n()*100,
+    pct_classroom = sum(location_description == "CLASSROOM/OFFICE", na.rm=TRUE) / n()*100,
+    pct_hallway = sum(location_description == "HALLWAY" | location_description == "Hallway", na.rm=TRUE) / n()*100,
+    pct_playground = sum(location_description == "PLAYGROUND", na.rm=TRUE) / n()*100,
+    pct_cafeteria = sum(location_description == "CAFETERIA" | location_description == "Cafeteria", na.rm=TRUE) / n()*100,
+    pct_other = 100 - pct_classroom - pct_hallway - pct_playground - pct_cafeteria,
+    noncompliance = sum(offense == "Noncompliance", na.rm=TRUE) / n()*100,
+    interpersonal = sum(offense == "Interpersonal", na.rm=TRUE) / n()*100,
+    safety = sum(offense == "Safety", na.rm=TRUE) / n()*100
+  ) |> 
+  mutate(
+    year = as.double(year),
+    pct_off = round(pct_off, 2),
+    pct_classroom = round(pct_classroom, 2),
+    pct_hallway = round(pct_hallway, 2),
+    pct_playground = round(pct_playground, 2),
+    pct_cafeteria = round(pct_cafeteria, 2),
+    pct_other = round(pct_other, 2),
+    noncompliance = round(noncompliance, 2),
+    interpersonal = round(interpersonal, 2),
+    safety = round(safety, 2),
+    state_ede_number = toString(state_ede_number),
+    state_ede_number = case_when(
+      str_length(state_ede_number) == 10 ~ str_c("000", state_ede_number), 
+      str_length(state_ede_number) == 11 ~ str_c("00", state_ede_number),
+      str_length(state_ede_number) == 12 ~ str_c("0", state_ede_number),
+      TRUE ~ state_ede_number)
+  )
+}
+
+```
+
+```{r}
+
+Behavior_Clean_22 <- CLEAN_BEHAVIOR_DATA(Behavior_Data_22)
+Behavior_Clean_23 <- CLEAN_BEHAVIOR_DATA(Behavior_Data_23)
+Behavior_Clean_24 <- CLEAN_BEHAVIOR_DATA(Behavior_Data_24)
+
+Behavior_Tidy_22 <- TIDY_BEHAVIOR_DATA(Behavior_Clean_22)
+Behavior_Tidy_23 <- TIDY_BEHAVIOR_DATA(Behavior_Clean_23)
+Behavior_Tidy_24 <- TIDY_BEHAVIOR_DATA(Behavior_Clean_24)
+Behavior_Tidy_25 <- TIDY_BEHAVIOR_DATA(Behavior_Clean_25)
+
+Behavior_Tidy_All <- bind_rows(Behavior_Tidy_22, Behavior_Tidy_23, Behavior_Tidy_24, Behavior_Tidy_25)
+
+
+#write_csv(Behavior_Tidy_All, "Data/Behavior_Tidy_All.csv")
+```
+
+
+
+
+
+

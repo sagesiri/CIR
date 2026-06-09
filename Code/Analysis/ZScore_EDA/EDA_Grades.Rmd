@@ -1,0 +1,79 @@
+---
+title: "Z-Score Groups ADSIS"
+output: html_document
+date: "2026-02-24"
+editor_options: 
+  chunk_output_type: console
+---
+
+```{r}
+#| label: Library Loading
+#| include: false
+
+library(tidyverse)
+library(rpart.plot)
+library(janitor)
+library(readr)
+library(ggplot2)
+library(readr)
+library(lubridate)
+library(scales)
+library(GGally)
+library(readxl)
+library(ggpubr)
+library(tidymodels)
+library(vip)
+library(ranger)
+library(patchwork)
+```
+
+```{r}
+#| label: Data Loading
+
+important_cohorts <- read_csv("Data/important_cohorts.csv")
+
+```
+
+excused_rate +
+unexcused_rate +
+absent_rate +
+num_classes +
+num_stem +
+pct_stem +
+num_ap +
+pct_ap
+
+```{r}
+
+a <- important_cohorts |> 
+  ggplot(aes(x=excused_rate, y=group)) +
+  geom_boxplot()
+
+b <- important_cohorts |> 
+  ggplot(aes(x=unexcused_rate, y=group)) +
+  geom_boxplot()
+
+c <- important_cohorts |> 
+  ggplot(aes(x=absent_rate, y=group)) +
+  geom_boxplot()
+
+d <- important_cohorts |> 
+  ggplot(aes(x=pct_stem, y=group)) +
+  geom_boxplot()
+
+e <- important_cohorts |> 
+  ggplot(aes(x=pct_ap, y=group)) +
+  geom_boxplot()
+
+
+```
+
+```{r}
+a + b + c + d + e
+
+b+d
+```
+
+
+
+

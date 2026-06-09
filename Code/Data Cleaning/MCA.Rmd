@@ -1,0 +1,236 @@
+---
+output: html_document
+editor_options: 
+  chunk_output_type: console
+---
+
+**Cleaning for MCA Data**
+
+```{r}
+#tidyestMCA2425 <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Data/tidyestMCA2425.csv")
+
+#tidyestMCA2324 <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Data/tidyestMCA2324.csv")
+
+#MCA2324 <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Data/MCA2324notclean.csv")
+```
+
+
+```{r}
+#tidyMCA2324 <- MCA2324 |>
+  #select(-1) |>
+  #row_to_names(row_number = 3) |>
+  #clean_names() |>
+  #rename(lexile = na_10) |>
+  #filter(grade_tested != "N/A", na != "N/A") |>
+  #rename(achievement_level = na_14, scale_score = na) |>
+  #select(-na_2, -na_3, -na_4, -na_5, -na_6, -na_7, -na_8, -na_9, -na_11, -na_12, -na_13)
+
+#write_csv(tidyMCA2324, "Data/tidyMCA2324.csv")
+  
+```
+
+```{r}
+#tidyMCA2425 <- MCA2425 |>
+#  row_to_names(row_number = 3) |>
+#  clean_names() |>
+#  rename(scale_scores = na,
+#        lexile = na_10,
+#       achievement_level = na_14) |>
+# filter(grade_tested != "N/A") |>
+#select(grade_enrolled, category, date_taken, proficiency_level, lexile, quantile, achievement_level, federal_ethnicity, special_ed_evaluation, ell, gender, primary_disability, special_ed_summary, state_student_id, school_enrolled)
+
+#write_csv(tidyMCA2425, "Data/tidyMCA2425.csv")
+```
+
+```{r}
+#tidyMCA2425 <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Data/tidyMCA2425.csv")
+
+lexileMCA2324 <- tidyMCA2324 |>
+  filter(lexile >= 0) |>
+  rename(lexile_scale_score = scale_score) |>
+  select(lexile, state_student_id, lexile_scale_score)
+
+quantileMCA2324 <- tidyMCA2324 |>
+  filter(quantile >= 0) |>
+  rename(quantile_scale_score = scale_score) |>
+  select(-lexile)
+
+tidyestMCA2324 <- full_join(lexileMCA2324, quantileMCA2324, by = "state_student_id") |>
+  filter(!is.na(grade_enrolled)) |>
+  mutate(quantile = str_extract(quantile, "\\d+")) |>
+  mutate(lexile = str_extract(lexile, "\\d+"))
+
+write_csv(tidyestMCA2324, "/home/rstudio/users/roback/Northfield_Schools/Data/OldData/tidyestMCA2324.csv")
+```
+
+
+*Cleaning*
+
+#join 23-24 and 24-25
+
+```{r}
+#tidyestMCAfull <- tidyestMCA2324 |>
+  #full_join(tidyestMCA2425,  by = c("lexile", "state_student_id", "grade_enrolled", "category", "date_taken", "proficiency_level", "quantile", "federal_ethnicity", "achievement_level", "special_ed_evaluation", "ell", "gender", "primary_disability", "special_ed_summary", "school_enrolled")) |>
+  #select(-c(category, proficiency_level, grade_tested)) |>
+  #mutate(year_taken = ifelse(endsWith(date_taken, "25"), "24-25", "23-24"))
+
+#write_csv(tidyestMCAfull, "/home/rstudio/users/roback/Northfield_Schools/Data/tidyestMCAfull.csv")
+```
+
+*Early lex and quant MCA*
+
+```{r}
+tidyestMCAfull <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Data/MCA/tidyestMCAfull.csv")
+```
+
+*Science*
+
+```{r}
+SCIMCA21 <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Data/SCIMCA21.csv")
+
+view(SCIMCA21)
+
+tidyestMCAfull <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Data/tidyestMCAfull.csv")
+```
+
+```{r}
+SCIMCA24 <- SCIMCA24 |>
+  select(c(MARSSSTATEREPORTINGNUMBER, ACHPERFLEVEL, SCORE1)) |>
+  drop_na(SCORE1) |>
+  mutate(year = 2024)
+```
+
+```{r}
+fullSCIMCA <- SCIMCA21 |>
+  full_join(SCIMCA22, by = c("MARSSSTATEREPORTINGNUMBER", "ACHPERFLEVEL", "SCORE1", "year")) |>
+  full_join(SCIMCA23, by = c("MARSSSTATEREPORTINGNUMBER", "ACHPERFLEVEL", "SCORE1", "year")) |>
+  full_join(SCIMCA24, by = c("MARSSSTATEREPORTINGNUMBER", "ACHPERFLEVEL", "SCORE1", "year")) |>
+  full_join(SCIMCA25, by = c("MARSSSTATEREPORTINGNUMBER", "ACHPERFLEVEL", "SCORE1", "year"))
+```
+
+```{r}
+#fullSCIMCA <- fullSCIMCA |>
+  #rename(state_id = MARSSSTATEREPORTINGNUMBER, ach_level = ACHPERFLEVEL, score = SCORE1)
+```
+
+```{r}
+#write_csv(fullSCIMCA, "/home/rstudio/users/roback/Northfield_Schools/Data/MCA/fullSCIMCA.csv")
+```
+
+*EDA*
+
+**MCA Univariate Distributions**
+
+```{r}
+
+tidyestMCAfull <- read_csv("Data/tidyestMCAfull.csv")
+
+#23-24
+
+
+#Achievement
+tidyestMCAfull |>
+  select(achievement_level) |>
+  ggplot(aes(x = achievement_level)) +
+  geom_bar() +
+  labs(x = "Achievement Level",
+       y = "Count",
+       title = "Distribution of Achievement Level (2023-24 & 2024-25)")
+
+#Federal Ethnicity
+tidyestMCA2324 |>
+  select(federal_ethnicity) |>
+  ggplot(aes(x = federal_ethnicity)) +
+  geom_bar() +
+  labs(x = "Federal Ethnicity",
+       y = "Count",
+       title = "Distribution of Federal Ethnicity (2023-24)") +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1))
+
+#Special Ed
+tidyestMCA2324 |>
+  select(special_ed_evaluation) |>
+  ggplot(aes(x = special_ed_evaluation)) +
+  geom_bar() +
+  labs(x = "Special Ed Evaluation",
+       y = "Count",
+       title = "Distribution of Special Ed Evaluation (2023-24)")
+
+#ELL
+tidyestMCA2324 |>
+  select(ell) |>
+  ggplot(aes(x = ell)) +
+  geom_bar() +
+  labs(x = "ELL Status",
+       y = "Count",
+       title = "Distribution of ELL Status (2023-24)")
+
+#Gender
+tidyestMCA2324 |>
+  select(gender) |>
+  ggplot(aes(x = gender)) +
+  geom_bar() +
+  labs(x = "Gender",
+       y = "Count",
+       title = "Distribution of Gender (2023-24)")
+
+#Primary Disability
+tidyestMCA2324 |>
+  select(primary_disability) |>
+  ggplot(aes(x = primary_disability)) +
+  geom_bar() +
+  labs(x = "Primary Disability",
+       y = "Count",
+       title = "Distribution of Primary Disability (2023-24)") +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1))
+
+#School Enrolled
+tidyestMCA2324 |>
+  select(school_enrolled) |>
+  ggplot(aes(x = school_enrolled)) +
+  geom_bar() +
+  labs(x = "School Enrolled",
+       y = "Count",
+       title = "Distribution of School Enrolled (2023-24)") +
+  theme(axis.text.x = element_text(angle = 60, hjust = 1))
+```
+
+```{r}
+MATHMCA21 <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Data/MCA/MATHMCA21.csv")
+MATHMCA22 <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Data/MCA/MATHMCA22.csv")
+MATHMCA23 <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Data/MCA/MATHMCA23.csv")
+```
+
+```{r}
+SCIMCA1 <- SCIMCA |>
+  rename(state_student_id = state_id, science_scale_score = score) |>
+  mutate(year_taken = case_when(year == 2021 ~ "20-21",
+                                year == 2022 ~ "21-22",
+                                year == 2023 ~ "22-23",
+                                year == 2024 ~ "23-24",
+                                year == 2025 ~ "24-25")) |>
+  select(-c(year, ach_level))
+```
+
+```{r}
+fullMCA23 <- fullMCA13 |>
+  full_join(SCIMCA1, by = c("state_student_id", "year_taken"))
+```
+
+```{r}
+MCA24250 <- MCA_2425 |>
+  select(c(state_student_id, lexile_scale_score, quantile_scale_score, year_taken)) #|>
+ # full_join(fullMCA23, by = c("state_student_id", "year_taken"))
+
+MCA <- rows_patch(fullMCA23, MCA24250, by = c("state_student_id", "year_taken"), unmatched = "ignore")
+
+```
+
+```{r}
+write_csv(MCA, "/home/rstudio/users/roback/Northfield_Schools/Data/MCA/MCA.csv")
+```
+
+```{r}
+mca <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Data/MCA/MCA.csv")
+```
+

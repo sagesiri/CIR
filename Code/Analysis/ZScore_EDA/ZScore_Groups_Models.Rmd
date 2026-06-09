@@ -1,0 +1,261 @@
+---
+title: "Z-Score Groups Models"
+output: html_document
+date: "2026-02-18"
+editor_options: 
+  chunk_output_type: console
+---
+
+```{r}
+#| label: Library Loading
+#| include: false
+
+library(tidyverse)
+library(rpart.plot)
+library(janitor)
+library(readr)
+library(ggplot2)
+library(readr)
+library(lubridate)
+library(scales)
+library(GGally)
+library(readxl)
+library(ggpubr)
+library(tidymodels)
+library(vip)
+library(ranger)
+```
+
+```{r}
+#| label: Data Loading
+
+full_table <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Data/full_table_2.csv")
+```
+
+# Data Definition
+
+```{r}
+#| label: Data Definition 2023-24
+
+nhs_24 <- full_table |>
+  filter(School_Year == "2024",
+         !is.na(composite),
+         !is.na(Year_GPA)) |>
+  mutate(gpa_z = (Year_GPA - mean(Year_GPA)) / sd(Year_GPA),
+         act_z = (composite - mean(composite)) / sd(composite),
+         diff = act_z - gpa_z,
+         abs_diff = abs(act_z - gpa_z))
+
+control <- nhs_24 |>
+  slice_min(abs_diff, n = 100) |>
+  select(state_ede_number)
+
+unexpected_achievers <- nhs_24 |>
+  slice_max(diff, n = 100) |>
+  select(state_ede_number)
+
+nhs_24_achievers <- nhs_24 |>
+  mutate(group = case_when(state_ede_number %in% control$state_ede_number ~ "Control",
+                           state_ede_number %in% unexpected_achievers$state_ede_number ~ "Unexpected Achiever",
+                           .default = "No Group"))
+```
+
+```{r}
+#| label: Data Definition 2022-23 & 2023-24
+
+nhs_23_24 <- full_table |>
+  filter(School_Year == "2023" | School_Year == "2024",
+         !is.na(composite),
+         !is.na(Year_GPA)) |>
+  mutate(gpa_z = (Year_GPA - mean(Year_GPA)) / sd(Year_GPA),
+         act_z = (composite - mean(composite)) / sd(composite),
+         diff = act_z - gpa_z,
+         abs_diff = abs(act_z - gpa_z))
+
+control <- nhs_23_24 |>
+  slice_min(abs_diff, n = 100) |>
+  select(state_ede_number)
+
+unexpected_achievers <- nhs_23_24 |>
+  slice_max(diff, n = 100) |>
+  select(state_ede_number)
+
+nhs_23_24_achievers <- nhs_23_24 |>
+  mutate(group = case_when(state_ede_number %in% control$state_ede_number ~ "Control",
+                           state_ede_number %in% unexpected_achievers$state_ede_number ~ "Unexpected Achiever",
+                           .default = "No Group"))
+```
+
+# Model Building
+
+```{r}
+#| label: Logistic Regression
+
+# Logistic Regression
+
+levels(nhs_24_groups_of_interest$group)
+
+glm(group ~ unexcused_rate + internalizing_emotional_behaviors_i_ebc_level, 
+    data = nhs_24_groups_of_interest, 
+    family = "binomial")
+
+nhs_24_groups_of_interest <- nhs_24_achievers |>
+  filter(group != "No Group") |>
+  mutate(group = as.factor(group))
+
+nhs_24_groups_of_interest |> 
+  count(state_ede_number,group) |> 
+  arrange(n)
+
+set.seed(12345)
+logit_split <- initial_split(nhs_24_groups_of_interest, prop = 0.8)
+logit_train_tbl <- training(logit_split)
+logit_test_tbl <- testing(logit_split)
+
+logit_model <- logistic_reg() |>
+  set_engine("glm") |>
+  set_mode("classification")
+
+logit_recipe <- 
+  recipe(group ~ excused_rate +
+           unexcused_rate +
+           absent_rate +
+           ethnicity +
+           gender +
+           social_skills_level +
+           stress_management_skills_level +
+           resilience_behaviors_index +
+           internalizing_emotional_behaviors_i_ebc_level +
+           externalizing_emotional_behaviors_e_ebc_level +
+           emotional_behaviors_concern_recommended_follow_up, 
+         data = logit_train_tbl)
+
+logit_wflow <- workflow() |>
+  add_recipe(logit_recipe) |>
+  add_model(logit_model) 
+
+logit_fit <- fit(logit_wflow, logit_train_tbl)
+
+augment(logit_fit, logit_test_tbl) |>
+  metrics(group, .pred_class)
+
+augment(logit_fit, logit_test_tbl) |>
+  conf_mat(truth = group, estimate = .pred_class)
+
+augment(logit_fit, logit_test_tbl) |>
+  ggplot(aes(x = group, y = `.pred_Unexpected Achiever`)) +
+  geom_boxplot()
+```
+
+
+```{r}
+#| label: Tree
+
+set.seed(12345)
+tree_split <- initial_split(nhs_24_groups_of_interest, 
+                            prop = 0.8,
+                            strata = group)
+tree_train_tbl <- training(tree_split)
+tree_test_tbl <- testing(tree_split)
+```
+
+```{r}
+tree_model <-
+  decision_tree(tree_depth = 5) |>
+  set_mode("classification") |>
+  set_engine("rpart")
+
+tree_recipe <- recipe(group ~ excused_rate +
+           unexcused_rate +
+           absent_rate +
+           ethnicity +
+           gender +
+           social_skills_level +
+           stress_management_skills_level +
+           resilience_behaviors_index +
+           internalizing_emotional_behaviors_i_ebc_level +
+           externalizing_emotional_behaviors_e_ebc_level +
+           emotional_behaviors_concern_recommended_follow_up,
+           data = tree_train_tbl)
+
+tree_wflow <- workflow() |>
+    add_recipe(tree_recipe) |>
+    add_model(tree_model) 
+```
+
+* We train our model using our training data
+
+```{r}
+tree_fit  <- fit(tree_wflow, tree_train_tbl)
+```
+
+* And we evaluate our model performance using our testing data
+
+```{r}
+tree_final_tbl <- augment(tree_fit, tree_test_tbl)
+```
+
+We can visualize our regression tree as a tree
+
+```{r}
+tree_fit |>
+  extract_fit_engine() |>
+  rpart.plot(roundint=FALSE)
+```
+
+```{r}
+augment(tree_fit, new_data=tree_test_tbl) |>
+   accuracy(truth = group, estimate = .pred_class)
+
+augment(tree_fit, new_data=tree_test_tbl) |>
+   conf_mat(truth = group, estimate = .pred_class)
+
+augment(tree_fit, new_data=tree_test_tbl) |>
+   sens(truth = group, estimate = .pred_class)
+
+augment(tree_fit, new_data=tree_test_tbl) |>
+   spec(truth = group, estimate = .pred_class)
+```
+
+
+```{r, include = FALSE}
+#| label: Random Forest
+
+
+# Random Forest recipe definition 
+rf_recipe <- 
+  recipe(group ~ excused_rate +
+           unexcused_rate +
+           absent_rate +
+           ethnicity +
+           gender +
+           social_skills_level +
+           stress_management_skills_level +
+           resilience_behaviors_index +
+           internalizing_emotional_behaviors_i_ebc_level +
+           externalizing_emotional_behaviors_e_ebc_level +
+           emotional_behaviors_concern_recommended_follow_up,
+           data = tree_train_tbl)
+
+# Random Forest model specification
+rf_spec <- 
+  rand_forest(trees = 100, mtry = 11) |> #mtry is equal to the number of variables we're analyzing
+  set_mode("classification") |> 
+  set_engine("ranger",importance = "impurity")
+
+# Random Forest workflow
+ranger_workflow <- 
+  workflow() |> 
+  add_recipe(rf_recipe) |> 
+  add_model(rf_spec) 
+
+# fitting Random Forest
+rf_forest_model <- fit(ranger_workflow, tree_train_tbl)
+
+# evaluation
+rf_res <- fit_resamples(birth_forest_model, birth_fold)
+collect_metrics(rf_res)
+```
+
+
+

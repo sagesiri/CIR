@@ -1,0 +1,126 @@
+---
+output: html_document
+editor_options: 
+  chunk_output_type: console
+---
+
+
+```{r}
+#| label: Library Loading
+#| include: false
+
+library(tidyverse)
+library(janitor)
+library(readr)
+library(ggplot2)
+library(readr)
+library(lubridate)
+library(scales)
+library(GGally)
+```
+
+
+```{r}
+dirtyadsis22 <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Data/ADSIS/adsis22.csv")
+dirtyadsis23 <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Data/ADSIS/adsis23.csv")
+dirtyadsis24 <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Data/ADSIS/adsis24.csv")
+dirtyadsis25 <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Data/ADSIS/adsis25.csv")
+```
+
+
+```{r} 
+adsis22 <- dirtyadsis22 |>
+  clean_names()
+
+adsis22 <- adsis22 |>
+  select(-district_number_4_digits_including_leading_zeros, -district_type_2_digits_including_leading_zeros, -district_name, -school_number_3_digits_including_leading_zeros, -fy22_grade_level_2_digits)
+
+adsis22 <- adsis22 |>
+  rename(school_year = school_year_yy_e_g_22, student_id = marss_student_number_13_digits_including_leading_zeros, service_hours = cumulative_adsis_service_hours_report_to_1_10_of_an_hour, start_date = start_date_of_service_mm_dd_yyyy, end_date = end_date_of_service_mm_dd_yyyy, start_sped_eval = marss_special_ed_evaluation_status_at_start_of_service, end_sped_eval = marss_special_ed_evaluation_status_at_end_of_service, iep_outside_adsis = student_has_iep_in_area_unrelated_to_adsis_services_received, math_service = math_direct_services_y_yes_or_n_no, reading_service = reading_direct_services_y_yes_or_n_no, behavior_service = behavior_direct_services_y_yes_or_n_no, math_progress = math_direct_service_eoy_progress_level, reading_progress = reading_direct_service_eoy_progress_level, behavior_progress = behavior_direct_service_eoy_progress_level)
+```
+
+```{r} 
+adsis23 <- dirtyadsis23 |>
+  clean_names()
+
+adsis23 <- adsis23 |>
+  select(-district_number_4_digits_including_leading_zeros, -district_type_2_digits_including_leading_zeros, -district_name, -school_number_3_digits_including_leading_zeros, -fy23_grade_level_2_digits)
+
+adsis23 <- adsis23 |>
+  rename(school_year = school_year_yy_e_g_23, student_id = marss_student_number_13_digits_including_leading_zeros, service_hours = cumulative_adsis_service_hours_report_to_1_10_of_an_hour, start_date = start_date_of_service_mm_dd_yyyy, end_date = end_date_of_service_mm_dd_yyyy, start_sped_eval = marss_special_ed_evaluation_status_at_start_of_service, end_sped_eval = marss_special_ed_evaluation_status_at_end_of_service, iep_outside_adsis = student_has_iep_in_area_unrelated_to_adsis_services_received, math_service = math_direct_services_y_yes_or_n_no, reading_service = reading_direct_services_y_yes_or_n_no, behavior_service = behavior_direct_services_y_yes_or_n_no, math_progress = math_direct_service_eoy_progress_level, reading_progress = reading_direct_service_eoy_progress_level, behavior_progress = behavior_direct_service_eoy_progress_level)
+```
+
+```{r} 
+adsis24 <- dirtyadsis24 |>
+  clean_names()
+
+adsis24 <- adsis24 |>
+  select(-district_number_4_digits_including_leading_zeros, -district_type_2_digits_including_leading_zeros, -district_name, -school_number_3_digits_including_leading_zeros, -fy24_grade_level_2_digits)
+
+adsis24 <- adsis24 |>
+  rename(school_year = school_year_yy_e_g_24, student_id = marss_student_number_13_digits_including_leading_zeros, service_hours = cumulative_adsis_service_hours_report_to_1_10_of_an_hour, start_date = start_date_of_service_mm_dd_yyyy, end_date = end_date_of_service_mm_dd_yyyy, start_sped_eval = marss_special_ed_evaluation_status_at_start_of_service, end_sped_eval = marss_special_ed_evaluation_status_at_end_of_service, iep_outside_adsis = student_has_iep_in_area_unrelated_to_adsis_services_received, math_service = math_direct_services_y_yes_or_n_no, reading_service = reading_direct_services_y_yes_or_n_no, behavior_service = behavior_direct_services_y_yes_or_n_no, math_progress = math_direct_service_eoy_progress_level, reading_progress = reading_direct_service_eoy_progress_level, behavior_progress = behavior_direct_service_eoy_progress_level)
+```
+
+```{r} 
+adsis25 <- dirtyadsis25 |>
+  clean_names()
+
+adsis25 <- adsis25 |>
+  rename(nah = x7, nah2 = x8) |>
+  select(-district_number_4_digits_including_leading_zeros, -district_type_2_digits_including_leading_zeros, -district_name, -school_number_3_digits_including_leading_zeros, -fy25_grade_level_2_digits, -nah, -nah2) 
+
+adsis25 <- adsis25 |>
+  rename(school_year = school_year_yy_e_g_25, student_id = marss_student_number_13_digits_including_leading_zeros, service_hours = cumulative_adsis_service_hours_report_to_1_10_of_an_hour, start_date = start_date_of_service_mm_dd_yyyy, end_date = end_date_of_service_mm_dd_yyyy, start_sped_eval = marss_special_ed_evaluation_status_at_start_of_service, end_sped_eval = marss_special_ed_evaluation_status_at_end_of_service, iep_outside_adsis = student_has_iep_in_area_unrelated_to_adsis_services_received, math_service = math_direct_services_y_yes_or_n_no, reading_service = reading_direct_services_y_yes_or_n_no, behavior_service = behavior_direct_services_y_yes_or_n_no, math_progress = math_direct_service_eoy_progress_level, reading_progress = reading_direct_service_eoy_progress_level, behavior_progress = behavior_direct_service_eoy_progress_level)
+```
+
+```{r}
+fulladsis = rbind(adsis22, adsis23, adsis24, adsis25)
+
+fulladsis <- fulladsis |>
+  select(-school_name) |>
+   mutate(school_year = case_when(school_year == 22 ~ 2022,
+                          school_year == 23 ~ 2023,
+                          school_year == 24 ~ 2024,
+                          school_year == 25 ~ 2025,
+                          .default = NA)) |>
+  rename(adsis_start_date = start_date, adsis_end_date = end_date, adsis_service_hours = service_hours)
+  
+fulladsis |> 
+  count(student_id) |> 
+  arrange(desc(n))
+
+fulladsis |> 
+  filter(student_id == "0194151940125")
+```
+
+```{r}
+write_csv(fulladsis, "/home/rstudio/users/roback/Northfield_Schools/Data/ADSIS/fulladsis.csv")
+```
+
+```{r}
+full_table_2 <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Data/full_table_2.csv")
+```
+
+```{r}
+a <- full_table_2 |>
+  full_join(fulladsis, join_by("state_ede_number" == "student_id", "School_Year" == "school_year"))
+```
+
+```{r}
+b <- a |>
+  filter(adsis_service_hours >= 1)
+
+a |> 
+  filter(is.na(Semester)) |> 
+  distinct(state_ede_number)
+
+full_table_2_1 <- full_table_2 |>
+  left_join(fulladsis, join_by("state_ede_number" == "student_id", "School_Year" == "school_year"))
+```
+
+```{r}
+write_csv(full_table_2_1, "/home/rstudio/users/roback/Northfield_Schools/Data/full_table_2_1.csv")
+```
+
+
+

@@ -1,0 +1,682 @@
+---
+title: "Z-Score Groups Models"
+output: html_document
+date: "2026-02-18"
+editor_options: 
+  chunk_output_type: console
+---
+
+All Variables
+
+sped +
+eco +
+el +
+sex +
+fed_eth +
+hispanic +
+race +
+sped_change +
+eco_change +
+excused_rate +
+unexcused_rate +
+absent_rate +
+num_classes +
+num_stem +
+pct_stem +
+num_c_or_below +
+pct_c_or_below +
+num_ap +
+pct_ap +
+adsis_service_hours +
+math_service +
+reading_service +
+behavior_service +
+social_skills_level +
+internalizing_emotional_behaviors_i_ebc_level +
+externalizing_emotional_behaviors_e_ebc_level +
+emotional_behaviors_concern_recommended_follow_up +
+ss_change +
+internalizing_change +
+externalizing_change +
+followup_change +
+num_incidents +
+pct_off +
+pct_classroom +
+pct_hallway +
+pct_playground +
+pct_cafeteria +
+pct_other +
+noncompliance +
+interpersonal +
+safety +
+primary_disability +
+gender +
+sex_gen_identity
+
+
+
+```{r}
+#| label: Library Loading
+#| include: false
+
+library(rpart.plot)
+library(janitor)
+library(readr)
+library(ggplot2)
+library(readr)
+library(lubridate)
+library(scales)
+library(GGally)
+library(readxl)
+library(ggpubr)
+library(vip)
+library(ranger)
+library(ggbreak)
+library(tidymodels)
+library(tidyverse)
+```
+
+```{r}
+#| label: Data Loading
+
+important_cohorts <- read_csv("Data/important_cohorts.csv") |> 
+   mutate(group = as.factor(group))
+
+important_cohorts |> 
+  count(school_year)
+
+set.seed(12345)
+```
+
+
+# Model Building
+
+unexcused_rate + pct_stem - 50%
+
+Grades - pct_stem
+Attendance - unexcused_rate
+
+
+```{r}
+#| label: Logistic Regression (TidyModels)
+
+set.seed(12345)
+
+logit_split <- initial_split(important_cohorts, prop = 0.8)
+logit_train_tbl <- training(logit_split)
+logit_test_tbl <- testing(logit_split)
+
+
+logit_model <- logistic_reg() |>
+  set_engine("glm") |>
+  set_mode("classification")
+
+logit_recipe <- 
+  recipe(group ~ 
+          unexcused_rate + 
+               num_ap + 
+               num_stem +
+               gender +
+               emotional_behaviors_concern_recommended_follow_up, 
+         data = logit_train_tbl)
+
+logit_wflow <- workflow() |>
+  add_recipe(logit_recipe) |>
+  add_model(logit_model) 
+
+logit_fit <- fit(logit_wflow, logit_train_tbl)
+
+augment(logit_fit, logit_test_tbl) |>
+  metrics(group, .pred_class)
+
+conf_mat <- augment(logit_fit, logit_test_tbl) |>
+  conf_mat(group, .pred_class)
+
+tidy(conf_mat)
+
+autoplot(conf_mat, type = "heatmap") +
+     scale_fill_gradient(low = "#F5D5ED", high = "#D991BA") + 
+     theme(axis.text.y = element_text(angle = 30, 
+                                    hjust = 1, 
+                                    size = 15),
+         axis.text.x = element_text(size = 15),
+         axis.title = element_text(size = 15),
+         title = element_text(size = 15)) +
+   labs(title = "Confusion Matrix of Testing Dataset",
+        caption = "The testing dataset represents 20% of the total sample that was not included in the initial training") +
+  update_geom_defaults(geom = "text", aes(size = 10)) # makes Fill values big (Carlos)
+
+# NOT exponentiated
+tidy(logit_fit, exponentiate = FALSE)
+
+# exponentiated
+tidy(logit_fit, exponentiate = TRUE)
+
+augment(logit_fit, logit_test_tbl) |>
+  ggplot(aes(x = group, y = `.pred_Unexpected Achiever`)) +
+  geom_boxplot() +
+  labs(title = "Comparing Logistic Regression Predictions of Group",
+         x = "Group",
+         y = "Predicted Probability of Unexpected Achiever",
+       fill = "Group") +
+  geom_hline(yintercept = 0.5, 
+             color = "#D991BA", 
+             linetype = "dashed",
+             linewidth = 1.5) +
+  theme_bw() +
+  ylim(0, 1) +
+  theme(axis.text.y = element_text(angle = 30, 
+                                   hjust = 1, 
+                                   size = 15),
+        axis.text.x = element_text(size = 15),
+        axis.title = element_text(size = 15),
+        title = element_text(size = 16),
+        legend.text = element_text(size = 15)) +
+  scale_fill_manual(values = c("Control" = "#60992D",
+                    "Unexpected Achiever" = "#F5D5ED"))
+```
+
+$$\begin{aligned}
+Cohort = \beta_0+\beta_1\times \text{unexcused rate} + \beta_2\times \text{no. AP classes} + \\
+\beta_3 \times \text{no. STEM classes} + \beta_4\times \text{gender} + \\
+\beta_5\times \text{social emotional survey follow-up}
+\end{aligned}$$
+
+```{r}
+#| label: Logistic Regression (glm)
+
+glm(group ~ excused_rate + 
+               pct_stem + 
+               pct_ap +
+               gender +
+               emotional_behaviors_concern_recommended_follow_up, data = important_cohorts, family = binomial(link = "logit"))
+
+augment()
+
+# trying to encode for logit plot
+glm_1_coefs <- tidy(model, conf.int = TRUE)
+
+#second space to do GLM
+
+model2 <- glm(group ~ unexcused_rate +
+                pct_ap +
+                pct_stem +
+                gender, data = important_cohorts, family = binomial(link = "logit"))
+
+summary(model2)
+
+# trying to encode for logit plot
+glm_2_coefs <- tidy(model2, conf.int = TRUE)
+
+# 3rd model
+
+model3 <- glm(group ~ excused_rate + pct_ap + gender + emotional_behaviors_concern_recommended_follow_up, data = important_cohorts, family = binomial(link = "logit"))
+
+summary(model3)
+
+alias(model3)
+car::vif(model3)
+
+```
+
+Tree model is good, but maybe could be improved by having less input variables.
+
+```{r}
+#| label: Tree Model - Tuned
+
+set.seed(12345)
+
+# creating training and testing datasets
+
+
+tree_split <- initial_split(important_cohorts, 
+                           prop = 0.8)
+tree_train_tbl <- training(tree_split)
+tree_test_tbl <- testing(tree_split)
+
+# model setup
+
+tree_model <-
+  decision_tree(tree_depth = tune(),
+            cost_complexity = tune()) |>
+  set_mode("classification") |>
+  set_engine("rpart")
+
+# R Part Tree recipe definition
+
+tree_recipe <- 
+  recipe(group ~ 
+sped +
+eco +
+el +
+sex +
+fed_eth +
+hispanic +
+race +
+sped_change +
+eco_change +
+excused_rate +
+unexcused_rate +
+absent_rate +
+num_classes +
+num_stem +
+pct_stem +
+num_ap +
+pct_ap +
+adsis_service_hours +
+math_service +
+reading_service +
+behavior_service +
+social_skills_level +
+internalizing_emotional_behaviors_i_ebc_level +
+externalizing_emotional_behaviors_e_ebc_level +
+emotional_behaviors_concern_recommended_follow_up +
+ss_change +
+internalizing_change +
+externalizing_change +
+followup_change +
+num_incidents +
+pct_off +
+pct_classroom +
+pct_hallway +
+pct_playground +
+pct_cafeteria +
+pct_other +
+noncompliance +
+interpersonal +
+safety +
+primary_disability +
+gender +
+sex_gen_identity,
+             data = tree_train_tbl) |> 
+  step_nzv()
+    
+    # R Part Tree workflow definition
+tree_wf <- workflow() |> 
+  add_recipe(tree_recipe) |> 
+  add_model(tree_model)
+
+    # Cross Validation
+tree_folds <- vfold_cv(tree_train_tbl, v = 10)
+
+  # Tuning Grid
+(tree_grid <- 
+  grid_regular(cost_complexity(), tree_depth(), levels = 4))
+
+  # Optimizing Parameters
+tree_res <-
+  tune_grid(
+    tree_wf,
+    resamples = tree_folds,
+    grid = tree_grid,
+    metrics = metric_set(accuracy))
+
+autoplot(tree_res)
+
+collect_metrics(tree_res)
+
+  # Fitting Optimization
+
+show_best(tree_res, metric = "accuracy")
+
+collect_metrics(tree_res) |>
+  arrange(mean,-cost_complexity)
+
+(best_penalty <- select_by_one_std_err(tree_res, metric = "accuracy", 
+                                       -cost_complexity))
+
+tree_final_wf <- finalize_workflow(tree_wf,
+                                     best_penalty)
+
+tree_final_fit <- fit(tree_final_wf, tree_train_tbl)
+
+augment(tree_final_fit, tree_test_tbl) |>
+  metrics(group, .pred_class)
+
+# Visualizing Final Fitted Model
+
+tree_final_fit |>
+  extract_fit_engine() |>
+  rpart.plot(roundint = FALSE)
+```
+
+```{r}
+#| label: Tree Model - NOT Tuned
+
+set.seed(12345)
+
+# creating training and testing datasets
+
+tree_split <- initial_split(important_cohorts, 
+                           prop = 0.8)
+tree_train_tbl <- training(tree_split)
+tree_test_tbl <- testing(tree_split)
+
+# model setup
+
+tree_model <-
+  decision_tree(tree_depth = 15,
+            cost_complexity = 0.01) |>
+  set_mode("classification") |>
+  set_engine("rpart")
+
+# recipe definition
+
+tree_recipe <- 
+  recipe(group ~ 
+unexcused_rate +
+num_ap,
+             data = tree_train_tbl) |> 
+  step_nzv()
+    
+# workflow definition
+
+tree_wf <- workflow() |> 
+  add_recipe(tree_recipe) |> 
+  add_model(tree_model)
+
+tree_final_fit <- fit(tree_wf, tree_train_tbl)
+
+augment(tree_final_fit, tree_test_tbl) |>
+  metrics(group, .pred_class)
+
+# Visualizing Final Fitted Model
+
+tree_final_fit |>
+  extract_fit_engine() |>
+  rpart.plot(roundint = FALSE)
+```
+
+
+
+```{r, include = FALSE}
+#| label: Random Forest
+
+
+    # Bootstrap setting up parameters for optimization
+    
+    rf_boot<- bootstraps(tree_train_tbl, times = 10)
+    
+    rf_recipe <- 
+      recipe(group ~ sped +
+eco +
+el +
+sex +
+fed_eth +
+hispanic +
+race +
+sped_change +
+eco_change +
+unexcused_rate +
+num_classes +
+num_stem +
+num_ap +
+adsis_service_hours +
+math_service +
+reading_service +
+behavior_service +
+social_skills_level +
+internalizing_emotional_behaviors_i_ebc_level +
+externalizing_emotional_behaviors_e_ebc_level +
+emotional_behaviors_concern_recommended_follow_up +
+ss_change +
+internalizing_change +
+externalizing_change +
+followup_change +
+num_incidents +
+pct_off +
+pct_classroom +
+pct_hallway +
+pct_playground +
+pct_cafeteria +
+pct_other +
+noncompliance +
+interpersonal +
+safety +
+gender +
+sex_gen_identity, 
+         data = tree_train_tbl) |>
+      step_unknown() |>
+      step_nzv() |>
+      step_normalize()
+
+    
+    # Random Forest model specification
+    
+    rf_spec <- 
+      rand_forest(trees = 100, mtry = 24) |> #optimize mtry eventually
+      set_mode("classification") |> 
+      set_engine("ranger", importance = "impurity") 
+    
+    
+    # Random Forest workflow
+    
+    ranger_workflow <- 
+      workflow() |> 
+      add_recipe(rf_recipe) |> 
+      add_model(rf_spec)
+    
+    # fitting Random Forest
+    
+    rf <- fit(ranger_workflow, tree_train_tbl)
+    
+    # evaluation - Bootstraps
+    
+    res_RF_boots <- fit_resamples(rf, rf_boot)
+    collect_metrics(res_RF_boots)
+    
+    augment(rf, tree_train_tbl) |>
+      accuracy(truth = group, estimate= .pred_class)
+    
+    augment(rf, tree_train_tbl) |>
+      conf_mat(truth = group, estimate= .pred_class)
+    
+    augment(rf, tree_test_tbl) |>
+      accuracy(truth = group, estimate= .pred_class)
+    
+    augment(rf, tree_test_tbl) |>
+      conf_mat(truth = group, estimate= .pred_class)
+    
+    # variable importance
+    
+    rf_importance <- vi(rf) #RF is non-parametric so no direction
+    
+    # plot importance
+    
+    rf_importance |>
+      ggplot(aes(x = reorder(Variable, Importance), y = Importance)) +
+      geom_bar(stat = "identity") +
+      coord_flip() +
+      labs(title = paste0("Random Forest Model Importance of Variables"),
+           y = "Importance",
+           x = "Variable") +
+      theme_minimal()
+
+```
+
+```{r}
+#| label: LASSO
+
+#collapsing not prevalent levels
+
+important_cohorts$race <- as.character(fct_lump_prop(important_cohorts$race, prop = 0.05, other_level = "Other"))
+important_cohorts$sped <- as.character(fct_lump_prop(important_cohorts$sped, prop = 0.05, other_level = "Other"))
+important_cohorts$social_skills_level <- as.character(fct_lump_prop(important_cohorts$social_skills_level, prop = 0.05, other_level = "Other"))
+
+set.seed(12345)
+
+# creating training and testing datasets
+
+lasso_split <- initial_split(important_cohorts, 
+                           prop = 0.8)
+lasso_train_tbl <- training(lasso_split)
+lasso_test_tbl <- testing(lasso_split)
+
+# LASSO bootstrapped
+
+    lasso_boot<- bootstraps(tree_train_tbl, times = 10)
+    
+
+# LASSO model specification. Setting penalty to "tune()" in order to optimize for the best penalty.
+    lasso_model <-
+      logistic_reg(mixture = 1, penalty = tune()) |>
+      set_mode("classification") |> 
+      set_engine("glmnet")
+    
+    # LASSO recipe definition
+    
+    lasso_recipe <- 
+      recipe(group ~ sped +
+eco +
+el +
+sex +
+hispanic +
+race +
+sped_change +
+eco_change +
+unexcused_rate +
+num_classes +
+num_stem +
+pct_stem +
+num_ap +
+pct_ap +
+adsis_service_hours +
+math_service +
+reading_service +
+behavior_service +
+social_skills_level +
+internalizing_emotional_behaviors_i_ebc_level +
+externalizing_emotional_behaviors_e_ebc_level +
+emotional_behaviors_concern_recommended_follow_up +
+ss_change +
+internalizing_change +
+externalizing_change +
+followup_change +
+gender +
+sex_gen_identity,
+             data = lasso_train_tbl) |>
+      step_dummy(all_nominal_predictors()) |>
+      step_normalize(all_numeric_predictors()) |>
+      step_zv(all_predictors())
+
+# LASSO workflow definition
+    lasso_wf <- workflow() |> 
+      add_recipe(lasso_recipe) |> 
+      add_model(lasso_model)
+
+# creating a grid table to optimize the penalty
+    lasso_penalty_grid <-
+      grid_regular(penalty(), levels = 10)
+
+# optimizing LASSO penalty value
+    lasso_tune_res <- tune_grid(
+      lasso_wf,
+      resamples = lasso_boot, 
+      grid = lasso_penalty_grid)
+
+# a plot showing the R-squared at various penalties
+autoplot(lasso_tune_res, metric = "roc_auc")
+
+# selecting the best parameter using the one-standard error rule
+(lasso_best_penalty <- select_by_one_std_err(lasso_tune_res, metric = "roc_auc", desc(penalty)))
+
+# fitting our LASSO model 
+lasso_final_wf <- finalize_workflow(lasso_wf, lasso_best_penalty)
+lasso_final_fit <- fit(lasso_final_wf, data = lasso_train_tbl)
+
+# assessing LASSO model fit 
+lasso_res <- fit_resamples(lasso_final_wf, lasso_boot)
+collect_metrics(lasso_res)
+
+# arranging important variables
+tidy(lasso_final_fit) %>%
+  arrange(desc(abs(estimate))) %>%
+  filter(term != "(Intercept)")
+
+# visualizing important variables
+lasso_importance <- vi(lasso_final_fit)
+```
+
+```{r}
+#| label: GLM w/ significant variables from LASSO
+
+# Top 5
+
+lasso_glm <- glm(group ~ sped_change +
+                   num_ap +
+                   gender +
+                   num_stem +
+                   emotional_behaviors_concern_recommended_follow_up, data = important_cohorts, family = binomial(link = "logit"))
+
+lasso_glm_coefs <- tidy(lasso_glm, conf.int = TRUE)
+
+# experimenting
+
+lasso_glm_1 <- glm(group ~ unexcused_rate + 
+               num_ap + 
+               num_stem +
+               gender +
+               emotional_behaviors_concern_recommended_follow_up, data = important_cohorts, family = binomial(link = "logit"))
+
+lasso_glm_coefs_1 <- tidy(lasso_glm_1, conf.int = TRUE)
+```
+
+
+# Plots
+
+```{r}
+#| label: GLM
+# excused_rate, pct_stem, pct_ap, gender, emotional_behaviors_concern_recommended_follow_up
+glm_1_coefs |>
+    ggplot(aes(x = estimate, y = term)) +
+    geom_point(na.rm = T) +
+    geom_errorbar(aes(xmin = conf.low, xmax = conf.high)) +
+    geom_vline(xintercept = 0, color = "red", linetype = "dashed") +
+    theme_bw() +
+    scale_x_continuous("Estimate") +
+    scale_y_discrete("Regression Coefficients",
+                   limits = rev)
+
+# everything
+glm_2_coefs |>
+    ggplot(aes(x = estimate, y = term)) +
+    geom_point(na.rm = T) +
+    geom_errorbar(aes(xmin = conf.low, xmax = conf.high)) +
+    geom_vline(xintercept = 0, color = "red", linetype = "dashed") +
+    theme_bw() +
+    scale_x_continuous("Estimate") +
+    scale_y_discrete("Regression Coefficients",
+                   limits = rev)
+
+# top 5 variables from lasso
+lasso_glm_coefs_1 |>
+  mutate(estimate = exp(estimate),
+         conf.low = exp(conf.low),
+         conf.high = exp(conf.high),
+         term = ifelse(term == "unexcused_rate", "Unexcused Rate", term),
+         term = ifelse(term == "num_ap", "Number of AP Classes", term),
+         term = ifelse(term == "num_stem", "Number of STEM Classes", term),
+         term = ifelse(term == "genderM", "Male", term),
+         term = ifelse(term == "genderOther", "Gender Non-Conforming", term),
+         term = ifelse(term == "emotional_behaviors_concern_recommended_follow_upYes", "Survey Recommended Follow Up", term)) |>
+  filter(term != "emotional_behaviors_concern_recommended_follow_upNot Evaluated") |>
+  ggplot(aes(x = estimate, y = term)) +
+    geom_errorbar(aes(xmin = conf.low, xmax = conf.high)) +
+    geom_vline(xintercept = 1,
+               color = "#D991BA", 
+               linetype = "dashed",
+               linewidth = 1) +
+    geom_point(na.rm = TRUE,
+               color = "#D991BA",
+               size = 3) +
+    scale_x_break(c(8, 30)) +
+    labs(title = "Odds Ratios of Logistic Regression Predictors",
+         y = "Regression Coefficients",
+         x = "Estimate") +
+    theme_bw() +
+    theme(axis.text.y = element_text(angle = 30, hjust = 1, size = 15),
+          axis.text.x = element_text(size = 15),
+          axis.title = element_text(size = 15),
+          title = element_text(size = 16))
+```
+

@@ -1,0 +1,99 @@
+---
+output: html_document
+editor_options: 
+  chunk_output_type: console
+---
+
+**Library Loading**
+
+```{r}
+library(tidyverse)
+library(janitor)
+library(readr)
+library(ggplot2)
+library(readr)
+```
+
+
+```{r}
+
+full_attendance <- read_csv("Data/Attendance/full_attendance_rates.csv")
+
+numerical_grades_NMS <- read_csv("Data/Grades/numerical_grades_NMS.csv")
+
+```
+
+```{r}
+
+gpa_NMS <- numerical_grades_NMS |> 
+  pivot_longer(cols = numeric_q1:numeric_q4,
+               names_to = "Quarter",
+               values_to = "Grade") |>
+  select(!`x2025_q1`:`x2025_q4`) |>
+  mutate(Quarter = case_when(Quarter == "numeric_q1" ~ 1,
+                   Quarter == "numeric_q2" ~ 2,
+                   Quarter == "numeric_q3" ~ 3,
+                   Quarter == "numeric_q4" ~ 4)) |> 
+  drop_na(Grade) |> 
+  group_by(state_ede_number) |> 
+  summarize(gpa = mean(Grade)) 
+
+```
+
+```{r}
+
+`2025_attendance` <- full_attendance |>
+  filter(school_fullname == "MIDDLE SCHOOL" & year == "2025") |> 
+  select(state_ede_number, grd, member_days, absence_total)
+              
+
+gpa_vs_attendance <- gpa_NMS |>
+  left_join(`2025_attendance`, join_by("state_ede_number"))
+
+```
+
+```{r}
+
+`2025_attendance` |> 
+  filter(grd == "08")
+
+gpa_NMS |>
+  filter(state_ede_number == 0656001012280)
+
+numerical_grades_NMS |> 
+  filter(state_ede_number == 0656001012280)
+
+gpa_vs_attendance |> 
+  count(grd)
+
+gpa_vs_attendance |>
+  mutate(att_rate = ((member_days - absence_total)/member_days))|> 
+  ggplot(aes(x=log(att_rate), y = gpa)) +
+  geom_point(aes(color = grd)) +
+  labs(title = "NMS Grades vs Attendance 2025")
+
+
+```
+
+```{r}
+library(ggResidpanel)
+library(Stat2Data)
+library(tidyverse)
+
+gpa_vs_attendance |>
+  mutate(att_rate = ((member_days - absence_total)/member_days)) |>
+  cor(gpa$att_rate)
+```
+
+```{r}
+attendance_NMS |> 
+  filter(Grd == "09") |> 
+  select(`State/EDE #`)
+
+clean_attendance_NMS |>
+  group_by(grd) |>
+  summarize(n = n())
+  
+```
+
+

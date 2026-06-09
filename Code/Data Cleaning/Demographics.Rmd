@@ -1,0 +1,254 @@
+---
+title: "Demographics"
+output: html_document
+date: "2025-11-16"
+editor_options: 
+  chunk_output_type: console
+---
+
+# Library and Data Loading
+
+```{r}
+library(tidyverse)
+library(janitor)
+library(readr)
+library(ggplot2)
+library(readr)
+library(lubridate)
+library(scales)
+```
+
+# Data Loading
+
+```{r}
+grades <- read_csv("Data/Grades/nhs_nms_grades.csv")
+attendance <- read_csv("Data/Attendance/nhs_nms_attendance.csv")
+mca <- read_csv("Data/MCA/tidyestMCAfull.csv")
+act <- read_csv("Data/ACT/act.csv")
+demo_25 <- read_csv("Data/Demographics/demo_25.csv")
+demo_24 <- read_csv("Data/Demographics/demo_24.csv")
+demo_23 <- read_csv("Data/Demographics/demo_23.csv")
+demo_22 <- read_csv("Data/Demographics/demo_22.csv")
+```
+
+# Cleaning
+
+# 2025
+
+```{r}
+clean_demo_25 <- demo_25 |>
+  clean_names() |>
+  rename(state_student_id = state_reporting_number,
+         sped = sees,
+         sch_year = fiscal_year) |>
+  mutate(sped = case_when(sped == "1" ~ "Not SpEd",
+                          sped == "2" ~ "In Eval",
+                          sped == "4" ~ "Recieving Services",
+                          sped == "7" ~ "Dismissed From SpEd",
+                          .default = NA),
+         eco = case_when(eco == "0" ~ "Not F/R",
+                         eco != "0" ~ "F/R",
+                         .default = NA)) |>
+  group_by(state_student_id) |>
+  mutate(sped_by_year = ifelse(any(sped == "Recieving Services"), "Recieving Services", sped),
+         eco_by_year = ifelse(any(eco == "F/R"), "F/R", eco),
+         el_by_year = ifelse(any(el == "Y"), "Y", el)) |>
+  distinct(state_student_id, sped_by_year, eco_by_year, el_by_year, sex, fed_eth, hispanic, american_ind, asian, black, pacific_islander, white)
+```
+
+# 2024
+
+```{r}
+clean_demo_24 <- demo_24 |>
+  clean_names() |>
+  rename(state_student_id = state_reporting_number,
+         sped = sees,
+         sch_year = fiscal_year) |>
+  mutate(sped = case_when(sped == "1" ~ "Not SpEd",
+                          sped == "2" ~ "In Eval",
+                          sped == "4" ~ "Recieving Services",
+                          sped == "7" ~ "Dismissed From SpEd",
+                          .default = NA),
+         eco = case_when(eco == "0" ~ "Not F/R",
+                         eco != "0" ~ "F/R",
+                         .default = NA)) |>
+  group_by(state_student_id) |>
+  mutate(sped_by_year = ifelse(any(sped == "Recieving Services"), "Recieving Services", sped),
+         eco_by_year = ifelse(any(eco == "F/R"), "F/R", eco),
+         el_by_year = ifelse(any(el == "Y"), "Y", el)) |>
+  distinct(state_student_id, sped_by_year, eco_by_year, el_by_year, sex, fed_eth, hispanic, american_ind, asian, black, pacific_islander, white)
+```
+
+# 2023
+
+```{r}
+clean_demo_23 <- demo_23 |>
+  clean_names() |>
+  rename(state_student_id = state_reporting_number,
+         sped = sees,
+         sch_year = fiscal_year) |>
+  mutate(sped = case_when(sped == "1" ~ "Not SpEd",
+                          sped == "2" ~ "In Eval",
+                          sped == "4" ~ "Recieving Services",
+                          sped == "7" ~ "Dismissed From SpEd",
+                          .default = NA),
+         eco = case_when(eco == "0" ~ "Not F/R",
+                         eco != "0" ~ "F/R",
+                         .default = NA)) |>
+  group_by(state_student_id) |>
+  mutate(sped_by_year = ifelse(any(sped == "Recieving Services"), "Recieving Services", sped),
+         eco_by_year = ifelse(any(eco == "F/R"), "F/R", eco),
+         el_by_year = ifelse(any(el == "Y"), "Y", el)) |>
+  distinct(state_student_id, sped_by_year, eco_by_year, el_by_year, sex, fed_eth, hispanic, american_ind, asian, black, pacific_islander, white)
+```
+
+# 2022
+
+```{r}
+clean_demo_22 <- demo_22 |>
+  clean_names() |>
+  rename(state_student_id = state_reporting_number,
+         sped = sees,
+         sch_year = fiscal_year) |>
+  mutate(sped = case_when(sped == "1" ~ "Not SpEd",
+                          sped == "2" ~ "In Eval",
+                          sped == "4" ~ "Recieving Services",
+                          sped == "7" ~ "Dismissed From SpEd",
+                          .default = NA),
+         eco = case_when(eco == "0" ~ "Not F/R",
+                         eco != "0" ~ "F/R",
+                         .default = NA)) |>
+  group_by(state_student_id) |>
+  mutate(sped_by_year = ifelse(any(sped == "Recieving Services"), "Recieving Services", sped),
+         eco_by_year = ifelse(any(eco == "F/R"), "F/R", eco),
+         el_by_year = ifelse(any(el == "Y"), "Y", el)) |>
+  distinct(state_student_id, sped_by_year, eco_by_year, el_by_year, sex, fed_eth, hispanic, american_ind, asian, black, pacific_islander, white)
+```
+
+# Joining
+
+```{r}
+demo_full <- clean_demo_22 |>
+  full_join(clean_demo_23, join_by(state_student_id)) |>
+  full_join(clean_demo_24, join_by(state_student_id)) |>
+  full_join(clean_demo_25, join_by(state_student_id)) |>
+    rename(sped_by_year_22 = sped_by_year.x,
+           eco_by_year_22 = eco_by_year.x,
+           el_by_year_22 = el_by_year.x,
+           sex_by_year_22 = sex.x,
+           fed_eth_by_year_22 = fed_eth.x,
+           hispanic_by_year_22 = hispanic.x,
+           american_ind_by_year_22 = american_ind.x,
+           asian_by_year_22 = asian.x,
+           black_by_year_22 = black.x,
+           pacific_islander_by_year_22 = pacific_islander.x,
+           white_by_year_22 = white.x,
+           sped_by_year_23 = sped_by_year.y,
+           eco_by_year_23 = eco_by_year.y,
+           el_by_year_23 = el_by_year.y,
+           sex_by_year_23 = sex.y,
+           fed_eth_by_year_23 = fed_eth.y,
+           hispanic_by_year_23 = hispanic.y,
+           american_ind_by_year_23 = american_ind.y,
+           asian_by_year_23 = asian.y,
+           black_by_year_23 = black.y,
+           pacific_islander_by_year_23 = pacific_islander.y,
+           white_by_year_23 = white.y,
+           sped_by_year_24 = sped_by_year.x.x,
+           eco_by_year_24 = eco_by_year.x.x,
+           el_by_year_24 = el_by_year.x.x,
+           sex_by_year_24 = sex.x.x,
+           fed_eth_by_year_24 = fed_eth.x.x,
+           hispanic_by_year_24 = hispanic.x.x,
+           american_ind_by_year_24 = american_ind.x.x,
+           asian_by_year_24 = asian.x.x,
+           black_by_year_24 = black.x.x,
+           pacific_islander_by_year_24 = pacific_islander.x.x,
+           white_by_year_24 = white.x.x,
+           sped_by_year_25 = sped_by_year.y.y,
+           eco_by_year_25 = eco_by_year.y.y,
+           el_by_year_25 = el_by_year.y.y,
+           sex_by_year_25 = sex.y.y,
+           fed_eth_by_year_25 = fed_eth.y.y,
+           hispanic_by_year_25 = hispanic.y.y,
+           american_ind_by_year_25 = american_ind.y.y,
+           asian_by_year_25 = asian.y.y,
+           black_by_year_25 = black.y.y,
+           pacific_islander_by_year_25 = pacific_islander.y.y,
+           white_by_year_25 = white.y.y) |>
+  pivot_longer(cols = contains("_by_year_"),
+    names_to = c(".value", "school_year"), 
+    names_sep = "_by_year_") |>
+  filter(!(is.na(sped) & is.na(eco) & is.na(el)))
+```
+
+# Race & Ethnicity
+
+```{r}
+race_eth_full <- demo_full |>
+  select(state_student_id, hispanic, american_ind, asian, black, pacific_islander, white) |>
+  mutate(num_am_ind = ifelse(american_ind == "Y", 1, 0),
+          num_asian = ifelse(asian == "Y", 1, 0),
+          num_black = ifelse(black == "Y", 1, 0),
+          num_pacific_islander = ifelse(pacific_islander == "Y", 1, 0),
+          num_white = ifelse(white == "Y", 1, 0),
+          total_races = num_am_ind + num_asian + num_black + num_pacific_islander + num_white,
+         race = ifelse(total_races > 1, "Multiracial", "Not"),
+         race = ifelse(race == "Multiracial", "Multiracial",
+                       ifelse(american_ind == "Y", "American Indian",
+                              ifelse(asian == "Y", "Asian",
+                                     ifelse(black == "Y", "Black",
+                                            ifelse(pacific_islander == "Y", "Pacific Islander",
+                                                   ifelse(white == "Y", "White",
+                                                          NA)))))),
+         hispanic = ifelse(hispanic == "Y", "Hispanic/Latino", "Not Hispanic/Latino")) |>
+  select(state_student_id, hispanic, race) |>
+  distinct(state_student_id, hispanic, race)
+
+race_eth_full |>
+  group_by(state_student_id) |>
+  count() |>
+  arrange(desc(n))
+```
+
+# Full Join
+
+```{r}
+demo_clean <- demo_full |>
+  select(-hispanic, -american_ind, -asian, -black, -pacific_islander, -white) |>
+  left_join(race_eth_full, join_by(state_student_id)) |>
+  mutate(school_year = as.integer(paste0("20", school_year))) |>
+  distinct(.keep_all = TRUE)
+
+demo_clean |>
+  group_by(state_student_id) |>
+  count() |>
+  arrange(desc(n))
+```
+
+# Novel Variables
+
+## F/R Change
+
+```{r}
+demo_clean_plus <- demo_clean |>
+  group_by(state_student_id) |>
+  arrange(state_student_id, school_year) |>
+  mutate(sped_year_prior = lag(sped),
+         eco_year_prior = lag(eco),
+         sped_change = case_when(is.na(sped_year_prior) ~ "No Information",
+                                 sped != sped_year_prior ~ "Change",
+                                 sped == sped_year_prior ~ "No Change",
+                                 .default = NA),
+         eco_change = case_when(is.na(eco_year_prior) ~ "No Information",
+                                 eco != eco_year_prior ~ "Change",
+                                 eco == eco_year_prior ~ "No Change",
+                                 .default = NA)) |>
+  select(-sped_year_prior, -eco_year_prior)
+```
+
+
+```{r}
+#write_csv(demo_clean_plus, "Data/Demographics/demo_clean.csv")
+```
+

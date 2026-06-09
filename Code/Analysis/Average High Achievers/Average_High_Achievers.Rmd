@@ -1,0 +1,596 @@
+---
+output: html_document
+editor_options: 
+  chunk_output_type: console
+---
+
+
+**Library Loading**
+
+ # Chunk 1
+
+```{r}
+ library(tidyverse)
+ library(janitor)
+ library(readr)
+ library(ggplot2)
+ library(readr)
+ library(lubridate)
+library(scales)
+```
+
+ 
+ # Chunk 2
+```{r}
+ # Grades
+ grades_NHS <- read_csv("Data/Grades/New_NHS_Grades_Clean.csv")
+
+ grades_NMS <- read_csv("Data/Grades/New_NMS_Grades_Clean.csv")
+ 
+ grades_BW <- read_csv("Data/Grades/New_BW_Grades_Clean.csv")
+
+ # Attendance
+ full_attendance_rates <- read_csv("Data/Attendance/full_attendance_rates.csv")
+
+ # MCAs
+ MCA_read_math <- read_csv("Data/MCA/tidyestMCAfull.csv")
+
+ MCA_sci <- read_csv("Data/MCA/fullSCIMCA.csv")
+
+```
+ 
+```{r}
+ # Chunk 3
+GPA_NHS <- grades_NHS |>
+   filter(!is.na(Grade_Numeric)) |>
+   group_by(state_ede_number, School_Year) |>
+   mutate(year_GPA = mean(Grade_Numeric)) |>
+   ungroup() |>
+   group_by(state_ede_number, School_Year, Semester) |>
+   mutate(semester_GPA = mean(Grade_Numeric))
+ 
+GPA_NMS <- grades_NMS |>
+   filter(!is.na(Grade_Numeric)) |>
+   group_by(state_ede_number, School_Year) |>
+   mutate(year_GPA = mean(Grade_Numeric)) |>
+   ungroup() |>
+   group_by(state_ede_number, School_Year, Semester) |>
+   mutate(semester_GPA = mean(Grade_Numeric))
+ 
+```
+
+ # Chunk 4
+```{r}
+ MCA_sci <- MCA_sci |>
+   filter(year == "2024" | year == "2025")
+ 
+ MCA_read_math <- MCA_read_math |>
+   mutate(year = str_extract(date_taken, "\\d{4}$"),
+          year = as.numeric(year))
+ 
+ MCA_2425 <- MCA_read_math |>
+   full_join(MCA_sci, join_by(state_student_id == state_id, year))
+ 
+ MCA_2425_withsci <- MCA_2425 |>
+  filter(grade_enrolled == "05" | grade_enrolled == "08")
+```
+ 
+ # Chunk 5
+```{r} 
+ #combining for one student
+ 
+ MCA_2425_2 <- MCA_2425 |> 
+   filter(state_student_id == "0659290000273") |> 
+   mutate(date_taken = mdy(date_taken)) |> 
+   mutate(year_taken = as.integer(year(date_taken)))
+ 
+ mca_and_gpa_for_one_student_in_middle_school <- GPA_NMS |> 
+   filter(state_ede_number == "0659290000273") |> 
+   distinct(state_ede_number, School_Year, semester_GPA, year_GPA, Semester) |> 
+   full_join(MCA_2425_2, join_by(state_ede_number == state_student_id, School_Year == year))
+```
+ 
+```{r}
+# Chunk 6
+ 
+ # combining for multiple students
+ 
+ medium_gpa_students <- GPA_NMS |> 
+   ungroup() |> 
+   filter(year_GPA <= 3.2 & year_GPA <= 2.5) |> 
+   select(state_ede_number) |> 
+   distinct(state_ede_number)
+ 
+ MCA_2425_2 <- MCA_2425 |> 
+   mutate(date_taken = mdy(date_taken)) |> 
+   mutate(year_taken = as.integer(year(date_taken)))
+ 
+ mca_and_gpa_for_all_nms_students <- GPA_NMS |> 
+   inner_join(medium_gpa_students) |> 
+   group_by(state_ede_number) |> 
+   distinct(state_ede_number, School_Year, semester_GPA, year_GPA, Semester) |> 
+   full_join(MCA_2425_2, join_by(state_ede_number == state_student_id, School_Year == year))
+
+ 
+ mca_and_gpa_for_all_nms_students |> 
+   count(state_ede_number) |> 
+   arrange(desc(n))
+
+ 
+ view(mca_and_gpa_for_all_nms_students)
+```
+ 
+
+ 
+```{r}
+
+# A plot!
+ # Usefulness is still up for debate
+ 
+ #This is just students that had one year GPA between 2.5 and 3.2 *attempt at finding medium GPA students
+
+ mca_and_gpa_for_all_nms_students |> 
+   ggplot(aes(x=semester_GPA, y=lexile)) +
+   geom_point()
+```
+ 
+ 
+ # Chunk 8
+  # this is all students in NMS
+```{r} 
+ all_students <- GPA_NMS |> 
+   ungroup() |> 
+   distinct(state_ede_number)
+ 
+ all_nms_students <- GPA_NMS |> 
+   inner_join(all_students) |> 
+   group_by(state_ede_number) |> 
+   distinct(state_ede_number, School_Year, semester_GPA, year_GPA, Semester) |> 
+   full_join(MCA_2425_2, join_by(state_ede_number == state_student_id, School_Year == year))
+
+ 
+ all_nms_students |> 
+   ggplot(aes(x=semester_GPA, y=lexile)) +
+   geom_point()
+ 
+  mca_and_gpa_for_all_nms_students |>
+    filter(lexile <= 1200, semester_GPA <= 2) |>
+    select(state_ede_number, School_Year, grade_enrolled, ell)
+
+ 
+ mosaic::favstats(mca_and_gpa_for_all_nms_students$lexile)
+ 
+ MCA_grades_BW <- grades_BW |>
+    full_join(MCA_read_math, join_by(state_ede_number == state_student_id, School_Year == year)) |>
+   ggplot(aes(x=semester_GPA, y=lexile)) +
+   geom_point()
+ 
+  mca_and_gpa_for_all_nms_students |>
+    filter(lexile <= 1200, semester_GPA <= 2) |>
+    select(state_ede_number, School_Year, grade_enrolled, ell)
+
+ 
+ mosaic::favstats(mca_and_gpa_for_all_nms_students$lexile)
+ 
+ MCA_grades_BW <- grades_BW |>
+    full_join(MCA_read_math, join_by(state_ede_number == state_student_id, School_Year == year))
+```
+ 
+
+```{r}
+MCA_grades_BW |>
+    ggplot(aes(x = Year_Grade_Avg, y = lexile), color = School_Year) +
+    geom_point() +
+    geom_smooth(method = "lm") +
+    labs(x = "Grades Average (1-6)",
+         y = "Lexile Score",
+         title = "MCA vs. Year Grade Avgs at Bridgewater Elementary")
+```
+     
+         
+```{r}
+MCA_grades_BW |>
+    ggplot(aes(x = Year_Grade_Avg, y = quantile, color = Grade_Level)) +
+    geom_point() +
+    geom_smooth(method = "lm") +
+    labs(x = "Grades Average (0-6)",
+         y = "Quantile Score",
+         title = "MCA vs. Grade Scores at Bridgewater Elementary")
+```
+
+Selecting the Cohort         
+
+```{r}
+scaled <- full_table |>
+  filter(!is.na(lexile_scale_score) | !is.na(composite)) |> 
+  drop_na(Year_GPA) |>
+  mutate(scale_score_l = str_extract(lexile_scale_score, "\\d\\d$"),
+         scale_score_l = as.numeric(scale_score_l)/99,
+         scaled_gpa = Semester_GPA/4,
+         scaled_act = as.numeric(composite)/36) |>
+  select(scale_score_l, scaled_gpa, scaled_act, state_ede_number, School_Year) |>
+  mutate(diff = case_when(!is.na(scale_score_l) ~ scale_score_l - scaled_gpa,
+                          !is.na(scaled_act) ~ scaled_act - scaled_gpa,
+                          .default = NA),
+         Cohort = case_when(diff < -0.3 ~ "High GPA-Low Test Scores Cohort",
+                            diff > 0.3 ~ "Low GPA-High Test Scores Cohort",
+                            .default = "Non-Cohort"))
+
+scaled |> 
+  ggplot(aes(x=scale_score_l, y=scaled_gpa)) +
+  geom_point()
+
+# add act
+scaled_percentile <- full_table |>
+  filter(!is.na(lexile_scale_score) | !is.na(composite)) |> 
+  drop_na(Year_GPA) |>
+  mutate(scale_score_l = str_extract(lexile_scale_score, "\\d\\d$"),
+         scale_score_l = as.numeric(scale_score_l)/99,
+         lexile_scale_score_percentile = percent_rank(scale_score_l)*100,
+         year_gpa_percentile = percent_rank(Semester_GPA)*100)
+
+scaled_percentile |>
+  distinct(state_ede_number, School_Year, Semester, .keep_all = TRUE) |> 
+  ggplot(aes(x = lexile_scale_score_percentile, y = year_gpa_percentile)) +
+  geom_point() +
+  geom_jitter() +
+  geom_smooth(method = lm, se = FALSE)
+
+
+
+high_GPA_low_test <- scaled |>
+  filter(Cohort == "High GPA-Low Test Scores Cohort") |>
+  distinct(state_ede_number) 
+
+#write_csv(high_GPA_low_test, "Data/Cohorts/high_GPA_low_test.csv")
+
+low_GPA_high_test <- scaled |>
+  filter(Cohort == "Low GPA-High Test Scores Cohort") |>
+  distinct(state_ede_number)
+
+#write_csv(low_GPA_high_test, "Data/Cohorts/low_GPA_high_test.csv")
+
+mosaic::fav_stats(scaled$diff)
+
+cohort_ids <- full_table_with_cohort |> 
+  filter(Cohort == "Cohort") |>
+  distinct(state_ede_number, Cohort_Spec)
+```
+
+```{r}
+#write_csv(cohort_ids, "Data/Cohorts/cohort_ids.csv")
+```
+
+EDA for Cohort vs Non-Cohort Students
+
+Loading datasets
+
+```{r}
+cohort_ids <- read_csv("Data/cohort_ids.csv")
+```
+
+
+Adding cohort column and cleaning column names for each data set
+
+```{r}
+
+full_attendance <- read_csv("Data/Attendance/full_attendance.csv")
+ACTNPS <- read_csv("Data/ACT/ACTNPS.csv")
+
+full_attendance |>
+  select(grd) |> 
+  mutate(grd = as.numeric(grd)) |> 
+  count(grd) |> 
+  arrange(desc(grd))
+
+New_BW_Grades_Clean <- read_csv("Data/Grades/New_BW_Grades_Clean.csv")
+
+all_bw_students <- New_BW_Grades_Clean |> 
+  filter(!is.na(Grade)) |>
+  group_by(state_ede_number, School_Year) |>
+  mutate(year_GPA = mean(Grade)) |>
+  ungroup() |>
+  group_by(state_ede_number, School_Year, Semester) |>
+  mutate(semester_GPA = mean(Grade)) |>
+  group_by(state_ede_number) |> 
+  distinct(state_ede_number, School_Year, semester_GPA, year_GPA, Semester)
+
+
+act <- ACTNPS |> 
+  row_to_names(row_number = 3) |> 
+  clean_names() |> 
+  drop_na(state_id)
+
+#write_csv(act, "Data/ACT/act.csv")
+  
+all_nms_students <- GPA_NMS |> 
+  group_by(state_ede_number) |> 
+  distinct(state_ede_number, School_Year, semester_GPA, year_GPA, Quarter) |> 
+  full_join(MCA_2425_2, join_by(state_ede_number == state_student_id, School_Year == year))
+
+all_nhs_students <- GPA_NHS |> 
+  group_by(state_ede_number) |> 
+  distinct(state_ede_number, School_Year, semester_GPA, year_GPA, Semester) 
+
+all_student_grades <- all_nms_students |> 
+  full_join(all_nhs_students) |> 
+  full_join(all_bw_students)
+
+full_table_attempt1 <- full_attendance |> 
+  left_join(MCA_read_math, join_by(state_ede_number == state_student_id, year == year)) |> 
+  left_join(Act, join_by(state_ede_number == state_id))
+
+full_table_attempt1 <- full_table_attempt1 |> 
+  full_join(all_student_grades, join_by(state_ede_number == state_ede_number, year == School_Year))
+
+full_table_attempt1 |> 
+  ungroup() |> 
+  full_join(cohort_ids, join_by("state_ede_number")) |> 
+  filter(is.na(Cohort))
+
+full_table_attempt1 |> 
+  count(state_ede_number) |> 
+  arrange(desc(n)) |> 
+  ggplot(aes(x=n/2)) +
+  geom_density()
+
+
+# Making the cohorts
+
+cohort_criteria <- full_table_attempt1 |>
+  drop_na(lexile_scale_score.x) |> 
+  drop_na(year_GPA) |>
+  mutate(scale_score_l = str_extract(lexile_scale_score.x, "\\d\\d$"),
+         scale_score_l = as.numeric(scale_score_l)/99,
+         scaled_gpa = semester_GPA/4) |>
+  select(scale_score_l, scaled_gpa, state_ede_number, year) |>
+  mutate(diff = scale_score_l - scaled_gpa,
+         Cohort = case_when(diff < -0.3 ~ "High GPA-Low Test Scores Cohort",
+                            diff > 0.3 ~ "Low GPA-High Test Scores Cohort",
+                            .default = "Non-Cohort"))
+
+high_gpa_cohort <- cohort_criteria |> 
+  filter(Cohort == "High GPA-Low Test Scores Cohort") |> 
+  select(state_ede_number)
+
+low_gpa_cohort <- cohort_criteria |> 
+  filter(Cohort == "Low GPA-High Test Scores Cohort") |> 
+  select(state_ede_number)
+
+full_table_with_cohort <- full_table_attempt1 |> 
+  mutate(Cohort = ifelse(state_ede_number %in% high_gpa_cohort$state_ede_number, "High GPA-Low Test Scores Cohort", ifelse(state_ede_number %in% low_gpa_cohort$state_ede_number, "Low GPA-High Test Scores Cohort", "Non-Cohort")))
+
+
+full_table_with_cohort |>
+  count(state_ede_number, Cohort) |> 
+  arrange(desc(n)) |> 
+  ggplot(aes(x=n/2)) +
+  geom_density() +
+  facet_wrap(~Cohort)
+
+
+#write_csv(full_table_with_cohort, "Data/full_table.csv")
+
+
+
+Cohort_Attendance_NMS <- attendance_NMS |> 
+  rename(state_ede_number = `State/EDE #`) |> 
+  rename(days_unexcused = `Days Unexcused`) |> 
+  rename(days_excused = `Days Excused`) |> 
+  inner_join(cohort_ids, join_by("state_ede_number"))
+
+Cohort_MCA <- MCA_read_math |>
+  inner_join(cohort_ids, join_by("state_student_id" == "state_ede_number"))
+
+Cohort_Attendance_MCA <- attendance_NMS |> 
+  left_join(Cohort_MCA, join_by(`State/EDE #` == state_student_id, Year == year)) |>
+  drop_na(date_taken)
+
+Cohort_GPA <- all_nms_students |> 
+  inner_join(cohort_ids, join_by("state_ede_number"))
+
+Cohort_Attendance_MCA_GPA <- Cohort_Attendance_MCA |> 
+  full_join(Cohort_GPA, join_by(`State/EDE #` == state_ede_number, Year == School_Year))
+
+att_rate_clean <- read_csv("Data/OldData/att_rate_clean.csv")
+
+att_rate_clean |> 
+  select(state_student_number, low_income) |> 
+  distinct(student)
+
+```
+
+# Cohort Attendance
+
+```{r}
+Cohort_Attendance_NMS |> 
+  filter(days_unexcused < 30) |> 
+  ggplot(aes(x=days_unexcused)) +
+  geom_boxplot() +
+  facet_wrap(~Cohort)
+
+Cohort_Attendance_NMS |>  
+  ggplot(aes(x=days_excused)) +
+  geom_boxplot() +
+  facet_wrap(~Cohort)
+```
+
+```{r}
+
+# Federal Ethnicity
+
+Cohort_MCA |>
+  count(federal_ethnicity, cohort) |>
+  mutate(prop = ifelse(cohort == 1, n/115, n/3095)) |> 
+  ggplot(aes(x = fct_reorder(federal_ethnicity, prop), y = prop)) +
+  geom_col() +
+  theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1)) +
+  labs(x = "Federal Ethnicity",
+       y = "Proportion",
+       title = "Federal Ethnicity of Cohort of Interest") +
+  facet_wrap(~cohort)
+
+
+# Primary Disability
+
+Cohort_MCA |>
+  count(primary_disability, cohort) |>
+  mutate(prop = ifelse(cohort == 1, n/115, n/3095)) |>
+  ggplot(aes(x = fct_reorder(primary_disability, prop), y = prop)) +
+  geom_col() +
+  theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1)) +
+  labs(x = "Primary Disability",
+       y = "Proportion",
+       title = "Primary Disability Status of Cohort of Interest") +
+  facet_wrap(~cohort)
+
+# ELL
+
+Cohort_MCA |>
+  count(ell, cohort) |>
+  mutate(prop = ifelse(cohort == 1, n/115, n/3095)) |>
+  ggplot(aes(x = fct_reorder(ell, prop), y = prop)) +
+  geom_col() +
+  theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1)) +
+  labs(x = "ELL",
+       y = "Proportion",
+       title = "ELL Status of Cohort of Interest") +
+  facet_wrap(~cohort)
+
+```
+
+
+```{r}
+
+# Attendance and Disability/Special Education
+
+Cohort_Attendance_MCA |> 
+  mutate(scale_score_l = str_extract(lexile_scale_score, "\\d\\d$"),
+         scale_score_l = as.numeric(scale_score_l)/99) |>
+  ggplot(aes(x=`Days Excused`, y=scale_score_l, color=primary_disability)) +
+  geom_point() +
+  geom_smooth(method = lm, se = FALSE) +
+  facet_wrap(~cohort)
+
+Cohort_Attendance_MCA |> 
+  mutate(scale_score_l = str_extract(lexile_scale_score, "\\d\\d$"),
+         scale_score_l = as.numeric(scale_score_l)/99) |>
+  ggplot(aes(x=`Days Excused`, y=scale_score_l, color=special_ed_summary)) +
+  geom_point() +
+  geom_smooth(method = lm, se = FALSE) +
+  facet_wrap(~cohort)
+
+Cohort_Attendance_MCA |> 
+  mutate(scale_score_q = str_extract(quantile_scale_score, "\\d\\d$"),
+         scale_score_q = as.numeric(scale_score_q)/99) |>
+  ggplot(aes(x=`Days Excused`, y=scale_score_q, color=primary_disability)) +
+  geom_point() +
+  geom_smooth(method = lm, se = FALSE) +
+  facet_wrap(~cohort)
+
+Cohort_Attendance_MCA |> 
+  mutate(scale_score_q = str_extract(quantile_scale_score, "\\d\\d$"),
+         scale_score_q = as.numeric(scale_score_q)/99) |>
+  ggplot(aes(x=`Days Excused`, y=scale_score_q, color=special_ed_summary)) +
+  geom_point() +
+  geom_smooth(method = lm, se = FALSE) +
+  facet_wrap(~cohort)
+
+
+```
+
+
+```{r}
+
+Cohort_GPA |> 
+  ggplot(aes(x=year_GPA)) +
+  geom_boxplot() +
+  facet_wrap(~cohort)
+
+Cohort_Attendance_MCA_GPA |> 
+  mutate(scale_score_l = str_extract(`lexile_scale_score.x`, "\\d\\d$"),
+         scale_score_l = as.numeric(scale_score_l)/99) |>
+  ggplot(aes(x=semester_GPA, scale_score_l, color=`special_ed_summary.y`)) +
+  geom_point() +
+  facet_wrap(~cohort)
+
+```
+
+```{r}
+MCA |>
+  filter((state_student_id %in% cohort_ids$state_student_id), year_taken != "24-25") |>
+  drop_na(quantile_scale_score) |>
+  mutate(quantile_scale_score = str_extract(quantile_scale_score, "\\d\\d$")) |>
+  ggplot(aes(x = year_taken, y = quantile_scale_score, group = state_student_id, color = state_student_id)) +
+  geom_smooth()
+```
+
+# Visualizing Proportion of Key Demographic Variables Between Cohhorts
+
+```{r}
+# ELL
+
+full_table_with_cohort |>
+  count(ell.x, Cohort) |>
+  mutate(prop = case_when(Cohort == "Non-Cohort" ~ n/23377,
+                          Cohort == "High GPA-Low Test Scores Cohort" ~ n/4809,
+                          Cohort == "Low GPA-High Test Scores Cohort" ~ n/76,
+                          .default = NA)) |>
+  ggplot(aes(x = fct_reorder(ell.x, prop), y = prop)) +
+  geom_col() +
+  theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1)) +
+  labs(x = "ELL",
+       y = "Proportion",
+       title = "ELL Status of Cohort of Interest") +
+  facet_wrap(~Cohort)
+
+# Federal Ethnicity
+
+full_table_with_cohort |>
+  count(federal_ethnicity.x, Cohort) |>
+  mutate(prop = case_when(Cohort == "Non-Cohort" ~ n/23377,
+                          Cohort == "High GPA-Low Test Scores Cohort" ~ n/4809,
+                          Cohort == "Low GPA-High Test Scores Cohort" ~ n/76,
+                          .default = NA)) |>
+  ggplot(aes(x = fct_reorder(federal_ethnicity.x, prop), y = prop)) +
+  geom_col() +
+  theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1)) +
+  labs(x = "Federal Ethnicity",
+       y = "Proportion",
+       title = "Federal Ethnicity Status of Cohort of Interest") +
+  facet_wrap(~Cohort)
+
+# Federal Ethnicity
+
+full_table_with_cohort |>
+  count(federal_ethnicity.x, Cohort) |>
+  mutate(prop = case_when(Cohort == "Non-Cohort" ~ n/23377,
+                          Cohort == "High GPA-Low Test Scores Cohort" ~ n/4809,
+                          Cohort == "Low GPA-High Test Scores Cohort" ~ n/76,
+                          .default = NA)) |>
+  ggplot(aes(x = fct_reorder(federal_ethnicity.x, prop), y = prop)) +
+  geom_col() +
+  theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1)) +
+  labs(x = "Federal Ethnicity",
+       y = "Proportion",
+       title = "Federal Ethnicity Status of Cohort of Interest") +
+  facet_wrap(~Cohort)
+  
+# Primary Disability
+
+full_table_with_cohort |>
+  count(primary_disability.x, Cohort) |>
+  mutate(prop = case_when(Cohort == "Non-Cohort" ~ n/23377,
+                          Cohort == "High GPA-Low Test Scores Cohort" ~ n/4809,
+                          Cohort == "Low GPA-High Test Scores Cohort" ~ n/76,
+                          .default = NA)) |>
+  ggplot(aes(x = fct_reorder(primary_disability.x, prop), y = prop)) +
+  geom_col() +
+  theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust=1)) +
+  labs(x = "Primary Disability",
+       y = "Proportion",
+       title = "Primary Disability Status of Cohort of Interest") +
+  facet_wrap(~Cohort) 
+```
+
+

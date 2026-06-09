@@ -1,0 +1,270 @@
+---
+title: "ZScore_Groups_Demo_EDA"
+output: pdf_document
+date: "2026-2-24"
+editor_options: 
+  chunk_output_type: console
+---
+
+```{r}
+#| label: Library Loading
+#| include: false
+
+library(tidyverse)
+library(rpart.plot)
+library(janitor)
+library(readr)
+library(ggplot2)
+library(readr)
+library(lubridate)
+library(scales)
+library(GGally)
+library(readxl)
+library(ggpubr)
+library(tidymodels)
+library(vip)
+library(ranger)
+```
+
+```{r}
+#| label: Data Loading
+
+full_table <- read_csv("Data/full_table_2_3.csv")
+```
+
+
+# Data Definition
+
+
+```{r}
+#| label: Data Definition 2022-23 & 2023-24
+
+nhs_23_24 <- full_table |>
+  filter(School_Year == "2023" | School_Year == "2024",
+         !is.na(composite),
+         !is.na(Year_GPA)) |>
+  mutate(gpa_z = (Year_GPA - mean(Year_GPA)) / sd(Year_GPA),
+         act_z = (composite - mean(composite)) / sd(composite),
+         diff = act_z - gpa_z,
+         abs_diff = abs(act_z - gpa_z))
+
+control <- nhs_23_24 |>
+  slice_min(abs_diff, n = 100) |>
+  select(state_ede_number)
+
+unexpected_achievers <- nhs_23_24 |>
+  slice_max(diff, n = 100) |>
+  select(state_ede_number)
+
+nhs_23_24_achievers <- nhs_23_24 |>
+  mutate(group = case_when(state_ede_number %in% control$state_ede_number ~ "Control",
+                           state_ede_number %in% unexpected_achievers$state_ede_number ~ "Unexpected Achiever",
+                           .default = "No Group"))
+```
+
+```{r}
+#| label: Data Definition 2021-22 & 2022-23 & 2023-24 & 2024-25
+
+nhs_all <- full_table |>
+  filter(School_Year == "2022" | School_Year == "2023" | School_Year == "2024" | School_Year == "2025",
+         !is.na(composite),
+         !is.na(Year_GPA)) |>
+  mutate(gpa_z = (Year_GPA - mean(Year_GPA)) / sd(Year_GPA),
+         act_z = (composite - mean(composite)) / sd(composite),
+         diff = act_z - gpa_z,
+         abs_diff = abs(act_z - gpa_z))
+
+control <- nhs_all |>
+  slice_min(abs_diff, n = 100) |>
+  select(state_ede_number)
+
+unexpected_achievers <- nhs_all |>
+  slice_max(diff, n = 100) |>
+  select(state_ede_number)
+
+nhs_all_achievers <- nhs_all |>
+  mutate(group = case_when(state_ede_number %in% control$state_ede_number ~ "Control",
+                           state_ede_number %in% unexpected_achievers$state_ede_number ~ "Unexpected Achiever",
+                           .default = "No Group"))
+```
+
+# NEW Race
+
+```{r}
+nhs_all_achievers$race <- factor(nhs_all_achievers$race, levels = c(
+"American Indian",
+"Asian",
+"Black",
+"Pacific Islander",
+"White",
+"Multiracial"))
+
+nhs_all_achievers |>
+  filter(group != "No Group") |>
+  group_by(group, race) |>
+  count() |>
+  ungroup() |>
+  group_by(group) |>
+  mutate(total = sum(n),
+         prop = n/total) |> # prop is proportion of THIS population (students with ACT and GPA)
+  ggplot(aes(x = group,
+             y = prop,
+             group = race,
+             fill = race)) +
+  geom_bar(position = "dodge", 
+           stat = "identity") +
+  labs(x = "Group",
+       y = "Proportion",
+       fill = "Race",
+       title = "Race by Group, (21-22, 22-23, 23-24, 24-25)")+
+  scale_y_continuous(labels = scales::percent)
+```
+
+# NEW Hispanic/Not Hispanic
+
+```{r}
+nhs_all_achievers |>
+  filter(group != "No Group") |>
+  group_by(group, hispanic) |>
+  count() |>
+  ungroup() |>
+  group_by(group) |>
+  mutate(total = sum(n),
+         prop = n/total) |> # prop is proportion of THIS population (students with ACT and GPA)
+  ggplot(aes(x = group,
+             y = prop,
+             group = hispanic,
+             fill = hispanic)) +
+  geom_bar(position = "dodge", 
+           stat = "identity") +
+  labs(x = "Group",
+       y = "Proportion",
+       fill = "Hispanic/Not Hispanic",
+       title = "Hispanic/Not Hispanic by Group, (21-22, 22-23, 23-24, 24-25)")+
+  scale_y_continuous(labels = scales::percent)
+```
+
+# Sex
+
+```{r}
+nhs_all_achievers |>
+  filter(group != "No Group") |>
+  group_by(group, sex) |>
+  count() |>
+  ungroup() |>
+  group_by(group) |>
+  mutate(total = sum(n),
+         prop = n/total) |> # prop is proportion of THIS population (students with ACT and GPA)
+  ggplot(aes(x = group,
+             y = prop,
+             group = sex,
+             fill = sex)) +
+  geom_bar(position = "dodge", 
+           stat = "identity") +
+  labs(x = "Group",
+       y = "Proportion",
+       fill = "Sex",
+       title = "Sex, (21-22, 22-23, 23-24, 24-25)")+
+  scale_y_continuous(labels = scales::percent)
+
+nhs_all_achievers |>
+  group_by(sex) |>
+  count()
+```
+
+# ELL
+
+```{r}
+nhs_all_achievers |>
+  filter(group != "No Group") |>
+  group_by(group, el) |>
+  count() |>
+  ungroup() |>
+  group_by(group) |>
+  mutate(total = sum(n),
+         prop = n/total) |> # prop is proportion of THIS population (students with ACT and GPA)
+  ggplot(aes(x = group,
+             y = prop,
+             group = el,
+             fill = el)) +
+  geom_bar(position = "dodge", 
+           stat = "identity") +
+  labs(x = "Group",
+       y = "Proportion",
+       fill = "ELL Status",
+       title = "ELL Status, (21-22, 22-23, 23-24, 24-25)")+
+  scale_y_continuous(labels = scales::percent)
+```
+
+# SpEd
+
+```{r}
+nhs_all_achievers |>
+  filter(group != "No Group") |>
+  group_by(group, sped) |>
+  count() |>
+  ungroup() |>
+  group_by(group) |>
+  mutate(total = sum(n),
+         prop = n/total) |> # prop is proportion of THIS population (students with ACT and GPA)
+  ggplot(aes(x = group,
+             y = prop,
+             group = sped,
+             fill = sped)) +
+  geom_bar(position = "dodge", 
+           stat = "identity") +
+  labs(x = "Group",
+       y = "Proportion",
+       fill = "SpEd Status",
+       title = "SpEd Status, (21-22, 22-23, 23-24, 24-25)")+
+  scale_y_continuous(labels = scales::percent)
+```
+
+# F/R
+
+```{r}
+nhs_all_achievers |>
+  filter(group != "No Group") |>
+  group_by(group, eco) |>
+  count() |>
+  ungroup() |>
+  group_by(group) |>
+  mutate(total = sum(n),
+         prop = n/total) |> # prop is proportion of THIS population (students with ACT and GPA)
+  ggplot(aes(x = group,
+             y = prop,
+             group = eco,
+             fill = eco)) +
+  geom_bar(position = "dodge", 
+           stat = "identity") +
+  labs(x = "Group",
+       y = "Proportion",
+       fill = "Economic Status",
+       title = "Economic Status, (21-22, 22-23, 23-24, 24-25)")+
+  scale_y_continuous(labels = scales::percent)
+```
+
+```{r}
+
+demo_clean <- read_csv("Data/Demographics/demo_clean.csv")
+
+demo_clean <- demo_clean |> 
+  select(state_student_id) |> 
+  rename(state_ede_number = state_student_id) |> 
+  distinct(state_ede_number)
+
+full_tabl <- full_table |> 
+  select(state_ede_number) |> 
+  distinct(state_ede_number)
+  
+
+demo_clean |> 
+  anti_join(full_tabl) |> 
+  print(n=130)
+
+
+
+view(full_table |> 
+  filter(state_ede_number == "0659230000463"))
+```
+

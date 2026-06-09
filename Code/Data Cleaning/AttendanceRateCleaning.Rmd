@@ -1,0 +1,211 @@
+---
+title: "Attendance Cleaning"
+output: pdf_document
+date: "2025-10-22"
+editor_options: 
+  chunk_output_type: console
+---
+
+**Library Loading**
+
+```{r}
+library(tidyverse)
+library(janitor)
+library(readr)
+library(ggplot2)
+library(readr)
+```
+
+```{r}
+new_attendance_NHS <- read_csv("Data/Attendance/new_nhs_attendance.csv")
+
+# High School
+attendance_NHS <- read_csv("Data/Attendance/attendance_NHS.csv")
+
+# Middle School
+attendance_NMS <- read_csv("Data/Attendance/attendance_NMS.csv")
+
+# Greenvale Park
+attendance_GVP <- read_csv("Data/Attendance/attendance_GVP.csv")
+
+# Bridgewater
+attendance_BW <- read_csv("Data/Attendance/attendance_BW.csv")
+
+# Spring Creek
+attendance_SC <- read_csv("Data/Attendance/attendance_SC.csv")
+```
+
+```{r}
+
+new_attendance_NHS <- new_attendance_NHS |>
+  clean_names() |>
+  select(-absence_total) |>
+  mutate(state_ede_number = as.character(state_ede_number)) |>
+  mutate(state_ede_number = case_when(
+      str_length(state_ede_number) == 10 ~ str_c("000", state_ede_number), 
+      str_length(state_ede_number) == 11 ~ str_c("00", state_ede_number),
+      str_length(state_ede_number) == 12 ~ str_c("0", state_ede_number),
+      TRUE ~ state_ede_number)) |>
+  drop_na(member_days)
+```
+
+
+
+```{r}
+# High School
+clean_attendance_NHS <- new_attendance_NHS |>
+  filter(year >= 2021 & year <= 2025) |>
+  clean_names() |>
+  mutate(grd = 12 - (grad_year - year)) |>
+  filter(member_days <= 173 & member_days > 0,
+         grd <= 12 & grd >= 9) |>
+  mutate(excused_rate = (days_excused / days_possible) * 100,
+         unexcused_rate = (days_unexcused / days_possible) * 100,
+         absent_rate = ((days_excused + days_unexcused) / days_possible) * 100)
+
+clean_attendance_NHS <- write_csv(x = clean_attendance_NHS, "Data/Attendance/clean_attendance_NHS.csv")
+
+
+# Middle School
+clean_attendance_NMS <- new_attendance_NHS |>
+  filter(year >= 2021 & year <= 2025) |>
+  clean_names() |>
+  mutate(grd = 12 - (grad_year - year)) |>
+  filter(member_days <= 173 & member_days > 0,
+         grd <= 8 & grd >= 6) |>
+  mutate(excused_rate = (days_excused / days_possible) * 100,
+         unexcused_rate = (days_unexcused / days_possible) * 100,
+         absent_rate = ((days_excused + days_unexcused) / days_possible) * 100)
+
+
+clean_attendance_NMS <- write_csv(x = clean_attendance_NMS, "Data/Attendance/clean_attendance_NMS.csv")
+
+# Greenvale Park
+clean_attendance_GVP <- attendance_GVP |>
+  filter(Year >= 2021 & Year <= 2025) |>
+  clean_names() |>
+  rename("school_abbr" = school_1,
+         "school_fullname" = school_2) |>
+  filter(!(grd%in%c("HK", "EE", "EC", "GD", "PK"))) |>
+  filter(member_days <= 173 & member_days > 0)
+
+clean_attendance_GVP <- write_csv(x = clean_attendance_GVP, "Data/Attendance/clean_attendance_GVP.csv")
+
+# Bridgewater
+clean_attendance_BW <- attendance_BW |>
+  filter(Year >= 2021 & Year <= 2025) |>
+  clean_names() |>
+  rename("school_abbr" = school_1,
+         "school_fullname" = school_2) |>
+  filter(!(grd%in%c("HK", "EE", "EC", "GD", "PK"))) |>
+  filter(member_days <= 173 & member_days > 0)
+
+clean_attendance_BW <- write_csv(x = clean_attendance_BW, "Data/Attendance/clean_attendance_BW.csv")
+
+# Spring Creek
+clean_attendance_SC <- attendance_SC |>
+  filter(Year >= 2021 & Year <= 2025) |>
+  clean_names() |>
+  rename("school_abbr" = school_1,
+         "school_fullname" = school_2) |>
+  filter(!(grd%in%c("HK", "EE", "EC", "GD", "PK"))) |>
+  filter(member_days <= 173 & member_days > 0)
+
+clean_attendance_SC <- write_csv(x = clean_attendance_SC, "Data/Attendance/clean_attendance_SC.csv")
+```
+
+```{r}
+clean_attendance_NHS <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Data/Attendance/clean_attendance_NHS.csv")
+clean_attendance_NMS <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Data/Attendance/clean_attendance_NMS.csv")
+clean_attendance_GVP <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Data/Attendance/clean_attendance_GVP.csv")
+clean_attendance_BW <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Data/Attendance/clean_attendance_BW.csv")
+clean_attendance_SC <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Data/Attendance/clean_attendance_SC.csv")
+```
+
+# Full Attendance Rates
+
+```{r}
+elementary_attendance <- clean_attendance_BW |>
+  full_join(clean_attendance_GVP, by = c("school_abbr", "school_fullname", "absence_total", "year", "days_possible", "member_days", "days_excused", "days_unexcused", "grd", "ent", "state_ede_number")) |>
+  full_join(clean_attendance_SC, by = c("school_abbr", "school_fullname", "absence_total", "year", "days_possible", "member_days", "days_excused", "days_unexcused", "grd", "ent", "state_ede_number"))
+
+# write_csv(elementary_attendance, "Data/Attendance/elementary_attendance.csv")
+
+full_attendance <- elementary_attendance |>
+  full_join(clean_attendance_NMS, by = c("school_abbr", "school_fullname", "absence_total", "year", "days_possible", "member_days", "days_excused", "days_unexcused", "grd", "ent", "state_ede_number")) |>
+  full_join(clean_attendance_NHS, by = c("school_abbr", "school_fullname", "absence_total", "year", "days_possible", "member_days", "days_excused", "days_unexcused", "grd", "ent", "state_ede_number"))
+
+# write_csv(full_attendance, "Attendance/full_attendance.csv")
+
+nhs_nms_attendance <- clean_attendance_NMS |>
+  full_join(clean_attendance_NHS, by = c("school_abbr", "school_fullname", "absence_total", "year", "days_possible", "member_days", "days_excused", "days_unexcused", "grd", "state_ede_number", "grad_year", "excused_rate", "unexcused_rate", "absent_rate"))
+
+#write_csv(nhs_nms_attendance, "Attendance/nhs_nms_attendance.csv")
+```
+
+```{r}
+
+clean_attendance_NMS |> 
+  filter(state_ede_number == "0659270000057")
+
+```
+
+```{r}
+test_attendance |>
+  clean_names() |>
+  filter(year <= 2025 & year >= 2021) |>
+  group_by(year) |>
+  count(grad_year)
+```
+
+```{r}
+full_table <- read_csv("Data/full_table_4.csv")
+id_match <- read_csv("Data/id_matches_tidy.csv")
+```
+
+```{r}
+attendance_NA_ids <- full_table |>
+  filter(is.na(excused_rate)) |>
+  select(state_ede_number) |>
+  distinct(state_ede_number)
+```
+
+```{r}
+write_csv(attendance_NA_ids, "Data/Attendance/attendance_NA_ids.csv")
+```
+
+```{r}
+full_att <- read_csv("Data/Attendance/full_attendance.csv")
+```
+
+
+
+```{r}
+a <- clean_attendance_NHS |>
+  select(state_ede_number, year, excused_rate, unexcused_rate, absent_rate) |>
+  rename(school_year = year)
+  
+b <- full_table |>
+  full_join(a, by = c("state_ede_number", "school_year")) |>
+  mutate(excused_rate = if_else(is.na(excused_rate.x), excused_rate.y, excused_rate.x),
+      unexcused_rate = if_else(is.na(unexcused_rate.x), unexcused_rate.y, unexcused_rate.x), 
+      absent_rate = if_else(is.na(absent_rate.x), absent_rate.y, absent_rate.x)) |>
+  select(-excused_rate.x, -excused_rate.y, -unexcused_rate.x, -unexcused_rate.y, -absent_rate.x, -absent_rate.y) |>
+  filter(!is.na(sped)) |>
+  filter(!is.na(excused_rate))
+```
+
+```{r}
+write_csv(b, "Data/full_table_4_1.csv")
+```
+
+
+
+
+
+
+
+
+
+
+

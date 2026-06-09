@@ -1,0 +1,171 @@
+---
+output: html_document
+editor_options: 
+  chunk_output_type: console
+---
+
+```{r}
+library(janitor)
+library(readr)
+library(ggplot2)
+library(readr)
+library(lubridate)
+library(scales)
+library(GGally)
+library(readxl)
+library(ggpubr)
+library(vip)
+library(ranger)
+library(bestglm)
+library(tidymodels)
+library(tidyverse)
+```
+
+```{r}
+#| label: Data Loading
+
+all_cohorts <- read_csv("Data/all_cohorts.csv") |> 
+   mutate(group = as.factor(group))
+
+full_table <- read_csv("Data/full_table_4.csv")
+
+set.seed(12345)
+```
+
+```{r}
+#| label: Adding Residual to Data
+
+resid_cohorts <- all_cohorts |>
+  mutate(distance_from_expected = sqrt((gpa_z - act_z)^2 + (act_z - gpa_z)^2))
+```
+
+# Model Building
+
+```{r}
+#| label: Creating training and testing datasets
+
+set.seed(12345)
+
+tree_split <- initial_split(resid_cohorts, 
+                           prop = 0.8)
+tree_train_tbl <- training(tree_split)
+tree_test_tbl <- testing(tree_split)
+```
+
+```{r, include = FALSE}
+#| label: Random Forest
+
+# Bootstrap setting up parameters for optimization
+
+set.seed(12345)
+
+rf_boot<- bootstraps(tree_train_tbl, times = 10)
+
+rf_recipe <- 
+  recipe(distance_from_expected ~ sped +
+eco +
+el +
+sex +
+gender +
+sex_gen_identity +
+fed_eth +
+hispanic +
+race +
+sped_change +
+eco_change +
+unexcused_rate +
+num_classes +
+num_stem +
+num_ap +
+adsis_service_hours +
+math_service +
+reading_service +
+behavior_service +
+social_skills_level +
+internalizing_emotional_behaviors_i_ebc_level +
+externalizing_emotional_behaviors_e_ebc_level +
+emotional_behaviors_concern_recommended_follow_up +
+ss_change +
+internalizing_change +
+externalizing_change +
+followup_change +
+num_incidents +
+pct_off +
+pct_classroom +
+pct_hallway +
+pct_playground +
+pct_cafeteria +
+pct_other +
+noncompliance +
+interpersonal +
+safety +
+sex_gen_identity, 
+         data = tree_train_tbl) |>
+      step_unknown() |>
+      step_nzv() |>
+      step_normalize()
+
+    
+# Random Forest model specification
+
+rf_spec <- 
+  rand_forest(trees = 100, mtry = 24) |> #optimize mtry eventually
+  set_mode("regression") |> 
+  set_engine("ranger", importance = "impurity") 
+
+
+# Random Forest workflow
+
+ranger_workflow <- 
+  workflow() |> 
+  add_recipe(rf_recipe) |> 
+  add_model(rf_spec)
+
+# fitting Random Forest
+
+rf <- fit(ranger_workflow, tree_train_tbl)
+
+# evaluation - Bootstraps
+
+res_RF_boots <- fit_resamples(rf, rf_boot)
+collect_metrics(res_RF_boots)
+
+# variable importance
+
+rf_importance <- vi(rf) #RF is non-parametric so no direction
+
+# plot importance
+
+rf_importance |>
+  ggplot(aes(x = reorder(Variable, Importance), y = Importance)) +
+  geom_bar(stat = "identity") +
+  coord_flip() +
+  labs(title = paste0("Random Forest Model Importance of Variables, Distance from Expected"),
+       y = "Importance",
+       x = "Variable") +
+  theme_minimal()
+```
+
+```{r}
+
+resid_cohorts |> 
+  count(excused_rate)
+
+model <- glm(distance_from_expected ~
+               unexcused_rate +
+               excused_rate +
+               pct_stem +
+               pct_ap +sex, data = resid_cohorts, family = gaussian(link = "identity"))
+
+car::vif(model)
+
+summary(model)
+```
+
+```{r}
+all_cohorts |>
+  ggplot(aes(num_classes)) +
+  geom_histogram()
+```
+
+

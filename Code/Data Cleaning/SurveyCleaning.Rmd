@@ -1,0 +1,165 @@
+---
+title: "SurveyCleaning"
+output: html_document
+date: "2025-11-16"
+editor_options: 
+  chunk_output_type: console
+---
+
+# Library and Data Loading
+
+```{r}
+library(tidyverse)
+library(janitor)
+library(readr)
+library(ggplot2)
+library(readr)
+library(lubridate)
+library(scales)
+library(naniar)
+library(ggpubr)
+library(readxl)
+```
+
+
+```{r}
+survey2023_2024 <- read_csv("Data/Surveys/tidySurvey.csv")
+survey2025 <- read_excel("Data/Surveys/Survey2025.xlsx")
+id_matches <- read_csv("Data/expanded_id_matches.csv")
+```
+
+```{r}
+id_matches_tidy <-  id_matches|>
+  clean_names() |> 
+  rename(student_internal_id = internal_id) |> 
+  rename(state_student_number = state_ede_number) |> 
+  rename(student_number = other_id)
+```
+
+```{r}
+tidy_survey_2025 <- survey2025 |> 
+  clean_names() |> 
+  select(!contains("stress_indicators"))
+
+survey <- rbind(survey2023_2024, tidy_survey_2025)
+survey |> 
+  count(survey_run_name)
+```
+
+
+```{r}
+tidy_survey <- survey |>
+  filter(survey_run_name != "25-26 Fall") |> 
+  mutate(student_id = str_extract(student_id, "(\\d+)"),
+         year = case_when(grepl("22-23", survey_run_name) ~ 2023,
+                          grepl("23-24", survey_run_name) ~ 2024,
+                          grepl("24-25", survey_run_name) ~ 2025,
+                          .default = NA),
+         semester = case_when(grepl("Fall", survey_run_name) ~ 1,
+                          grepl("Spring", survey_run_name) ~ 2,
+                          .default = NA),
+         student_id = as.numeric(student_id)) |>
+  left_join(id_matches_tidy, join_by("student_id" == "student_internal_id")) |>
+  select(-survey_run_name, -response_date_time, -respondent_id, -token)
+```
+
+```{r}
+student_survey <- tidy_survey |>
+  filter(respondent_type == "Student")
+
+#write_csv(student_survey, "Data/Surveys/student_survey.csv")
+
+teacher_survey <- tidy_survey |>
+  filter(respondent_type == "Teacher")
+
+# write_csv(teacher_survey, "Data/Surveys/teacher_survey.csv")
+```
+
+```{r}
+
+tidy_survey |> 
+  distinct(student_id)
+
+student_survey |>
+  distinct(student_id)
+
+teacher_survey |> 
+  distinct(student_id)
+
+tidy_survey |> 
+  count(year)
+```
+
+
+# EDA
+
+# now there's <0.1% misssing YAY!
+
+```{r}
+vis_miss(tidy_survey |> select(student_id, state_student_number))
+```
+
+# Externalizing vs. Internalizing Score
+
+```{r}
+student_survey$internalizing_emotional_behaviors_i_ebc_level <-
+  factor(student_survey$internalizing_emotional_behaviors_i_ebc_level,
+         levels = c("No Concern", "Possible Concern", "Concern"))
+
+student_survey |>
+  ggplot(aes(x = externalizing_emotional_behaviors_e_ebc_raw_score, 
+             y = internalizing_emotional_behaviors_i_ebc_level)) +
+  geom_boxplot(aes(color=as.factor(year))) +
+  labs(title = "Externalizing vs. Internalizing Score (Students)",
+       x = "Externalizing Emotional Behaviors Raw Score",
+       y = "Internalizing Emotional Behaviors Level")
+```
+
+```{r}
+student_survey$externalizing_emotional_behaviors_e_ebc_level <-
+  factor(student_survey$externalizing_emotional_behaviors_e_ebc_level,
+         levels = c("No Concern", "Possible Concern", "Concern"))
+
+student_survey |>
+  ggplot(aes(x = internalizing_emotional_behaviors_i_ebc_raw_score, 
+             y = externalizing_emotional_behaviors_e_ebc_level)) +
+  geom_boxplot(aes(color=as.factor(year))) +
+  labs(title = "Externalizing vs. Internalizing Score (Students)",
+       x = "Internalizing Emotional Behaviors Raw Score",
+       y = "Externalizing Emotional Behaviors Level")
+```
+
+# Social Skills vs. Internalizing Score
+
+```{r}
+mean_social_skills <- mean(student_survey$social_skills_raw_score)
+```
+
+```{r}
+student_survey |>
+  ggplot(aes(x = internalizing_emotional_behaviors_i_ebc_level,
+             y = social_skills_raw_score)) +
+  geom_boxplot() +
+  geom_hline(yintercept = mean_social_skills, linetype = 2, color = "red") +
+  stat_compare_means(label = "p.signif", method = "t.test",
+                     ref.group = ".all.", hide.ns = TRUE) +
+  labs(title = "Social Skills vs. Internalizing Score (Students)",
+       x = "Internalizing Emotional Behaviors Level",
+       y = "Social Skills Raw Score")
+```
+
+# Social Skills vs. Externalizing Score
+
+```{r}
+student_survey |>
+  ggplot(aes(x = externalizing_emotional_behaviors_e_ebc_level,
+             y = social_skills_raw_score)) +
+  geom_boxplot() +
+  geom_hline(yintercept = mean_social_skills, linetype = 2, color = "red") +
+  stat_compare_means(label = "p.signif", method = "t.test",
+                     ref.group = ".all.", hide.ns = TRUE) +
+  labs(title = "Social Skills vs. Externalizing Score (Students)",
+       x = "Externalizing Emotional Behaviors Level",
+       y = "Social Skills Raw Score")
+```
+

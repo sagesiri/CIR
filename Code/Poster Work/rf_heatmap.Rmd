@@ -1,0 +1,49 @@
+---
+output: html_document
+editor_options: 
+  chunk_output_type: console
+---
+
+```{r}
+library(readr)
+rf_best_model <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Code/Poster Work/rf_best_model3.csv")
+View(rf_best_model)
+```
+
+
+```{r}
+library(ggplot2)
+library(tidyr)
+library(tidyverse)
+
+rf_long <- rf_best_model |>
+  mutate(variable = fct_relevel(variable, "FRP Status Change", "SPED Status Change", "social_skills_change", "sex", "num_stem", "social_skills_level", "num_ap", "gender", "num_classes", "unexcused_rate")) |>
+  pivot_longer(cols = -variable,
+               names_to = "feature",
+               values_to = "value") 
+
+ 
+
+ggplot(rf_long, aes(x = feature, y = variable, fill = value)) +
+  geom_tile(color = "black", linewidth = 0.5) +
+  geom_text(aes(label = value)) +
+  scale_fill_gradientn(name = "Rank", colors = c("#FAE3F3", "#F5D5ED", "#EBB9DF", "#D991BA", "#C86AA6", "#B24F92", "#9A3E7D"), na.value = "white", trans = "reverse") +
+  theme_minimal() +
+  labs(title = "Importance of Variables Characterizing Metrics of Success", x = "Metrics of Success", y = "Variables") +
+  scale_x_discrete(labels = c("gpa_change" = "GPA Change", "group" = "Groups", "lagged_predictors" = "Lagged Predictors", "z_score_residual" = "Z-Score Residual")) +
+  scale_y_discrete(labels = c("sex" = "Sex", "num_stem" = "Number of Stem Classes", "social_skills_level" = "Social Skills Level", "num_ap" = "Number of AP Classes", "num_classes" = "Number of Total Classes", "unexcused_rate" = "Unexcused Rate", "gender" = "Gender", "social_skills_change" = "Social Skills Change"))
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+

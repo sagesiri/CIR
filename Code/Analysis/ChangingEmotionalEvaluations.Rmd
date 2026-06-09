@@ -1,0 +1,111 @@
+---
+title: "Full Clean"
+output: html_document
+date: "2026-02-27"
+editor_options: 
+  chunk_output_type: console
+---
+
+# Data & Library Loading
+
+```{r}
+library(janitor)
+library(naniar)
+library(tidyverse)
+```
+
+```{r}
+
+full_table_3_1 <- read_csv("Data/full_table_3_1.csv")
+
+```
+
+## Data Cleaning
+
+internalizing_emotional_behaviors_i_ebc_level, externalizing_emotional_behaviors_e_ebc_level, emotional_behaviors_concern_recommended_follow_up
+
+```{r}
+
+levels_order <- c("Emerging", "Developing", "Competent", "Advanced")
+levels_order2 <- c("Concern", "Possible Concern", "No Concern")
+levels_order3 <- c("No", "Yes")
+
+survey_result_changes <- full_table_3 |> 
+  select(state_ede_number, school_year, social_skills_level, internalizing_emotional_behaviors_i_ebc_level, externalizing_emotional_behaviors_e_ebc_level, emotional_behaviors_concern_recommended_follow_up) |> 
+  filter(!is.na(social_skills_level)) |> 
+  group_by(state_ede_number) |> 
+  arrange(state_ede_number, school_year) |> 
+  mutate(ss_year_prior = lag(social_skills_level)) |> 
+  mutate(
+    current_f = factor(social_skills_level, levels = levels_order, ordered = TRUE),
+    prior_f   = factor(ss_year_prior, levels = levels_order, ordered = TRUE),
+    ss_change = case_when(
+      is.na(prior_f) ~ "No Prior Data",
+      current_f > prior_f  ~ "Improvement",
+      current_f < prior_f  ~ "Regression",
+      current_f == prior_f ~ "No Change",
+      .default = "Unknown"
+    )
+    ) |> 
+  mutate(internalizing_emotions_year_prior = lag(internalizing_emotional_behaviors_i_ebc_level)) |> 
+  mutate(
+    current_i = factor(internalizing_emotional_behaviors_i_ebc_level, levels = levels_order2, ordered = TRUE),
+    prior_i = factor(internalizing_emotions_year_prior, levels = levels_order2, ordered = TRUE),
+    internalizing_change = case_when(
+      is.na(prior_i) ~ "No Prior Data",
+      current_i > prior_i ~ "Improvement",
+      current_i < prior_i ~ "Regression",
+      current_i == prior_i ~ "No Change",
+      .default = "Unknown"
+    )
+    ) |>
+  mutate(externalizing_emotions_year_prior = lag(externalizing_emotional_behaviors_e_ebc_level)) |> 
+  mutate(
+    current_e = factor(externalizing_emotional_behaviors_e_ebc_level, levels = levels_order2, ordered = TRUE),
+    prior_e = factor(externalizing_emotions_year_prior, levels = levels_order2, ordered = TRUE),
+    externalizing_change = case_when(
+      is.na(prior_i) ~ "No Prior Data",
+      current_e > prior_e ~ "Improvement",
+      current_e < prior_e ~ "Regression",
+      current_e == prior_e ~ "No Change",
+      .default = "Unknown"
+    )
+    ) |> 
+  mutate(emotional_followup_year_prior = lag(emotional_behaviors_concern_recommended_follow_up)) |> 
+  mutate(
+    current_fo = factor(emotional_behaviors_concern_recommended_follow_up, levels = levels_order3, ordered = TRUE),
+    prior_fo = factor(emotional_followup_year_prior, levels = levels_order3, ordered = TRUE),
+    followup_change = case_when(
+      is.na(prior_i) ~ "No Prior Data",
+      current_fo > prior_fo ~ "Improvement",
+      current_fo < prior_fo ~ "Regression",
+      current_fo == prior_fo ~ "No Change",
+      .default = "Unknown"
+    )
+    ) |> 
+  select(school_year, state_ede_number, ss_change, internalizing_change, externalizing_change, followup_change)
+
+
+full_table_3 |> 
+  select(state_ede_number, school_year, social_skills_level, internalizing_emotional_behaviors_i_ebc_level, externalizing_emotional_behaviors_e_ebc_level, emotional_behaviors_concern_recommended_follow_up) |> 
+  filter(!is.na(social_skills_level)) |> 
+  count(emotional_behaviors_concern_recommended_follow_up)
+
+```
+
+```{r}
+#write_csv(survey_result_changes, "Data/survey_result_changes.csv")
+```
+
+```{r}
+full_table_3_2 <- full_table_3 |> 
+  left_join(survey_result_changes, join_by("state_ede_number" == "state_ede_number", 
+                              "school_year" == "school_year")) |> 
+  select(-social_skills_raw_score, -social_skills_confidence_interval, -social_skills_t_score, -social_skills_percentile_rank, -ss_domain_self_awareness_score, -ss_domain_self_management_score, -ss_domain_social_awareness_score, -ss_domain_relationship_skills_score, -ss_domain_responsible_decision_making_score, -internalizing_emotional_behaviors_i_ebc_raw_score, -internalizing_emotional_behaviors_i_ebc_t_score, -internalizing_emotional_behaviors_i_ebc_confidence_interval, -internalizing_emotional_behaviors_i_ebc_percentile_rank, -externalizing_emotional_behaviors_e_ebc_raw_score, -externalizing_emotional_behaviors_e_ebc_t_score, -externalizing_emotional_behaviors_e_ebc_confidence_interval, -externalizing_emotional_behaviors_e_ebc_percentile_rank)
+```
+
+```{r}
+#write_csv(full_table_3_2, "Data/full_table_3_2.csv")
+```
+
+

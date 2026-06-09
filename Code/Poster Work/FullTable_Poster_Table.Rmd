@@ -1,0 +1,76 @@
+---
+title: "Full Table Stats"
+output: html_document
+date: "2026-04-13"
+editor_options: 
+  chunk_output_type: console
+---
+
+```{r}
+library(tidyverse)
+library(kableExtra)
+library(tableone)
+```
+
+```{r}
+full_table <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Data/full_table_4.csv")
+```
+
+```{r}
+demo <- full_table |>
+  select(school_year, sex, hispanic, race, sped, eco, el) |>
+  mutate(school_year = as.factor(school_year),
+         sex = as.factor(sex),
+         hispanic = as.factor(hispanic),
+         eco = as.factor(eco),
+         el = as.factor(el),
+         sped = case_when(sped == "In Eval" ~ "Not SpEd",
+                          sped == "Not SpEd" ~ "Not SpEd",
+                          sped == "Recieving Services" ~ "SpEd",
+                          .default = NA),
+         eco = case_when(eco == "F/R" ~ "FRP",
+                         eco == "Not F/R" ~ "Not FRP",
+                         .default = NA),
+         el = case_when(el == "Y" ~ "EL",
+                        el == "N" ~ "Not EL",
+                         .default = NA)) |>
+  rename("School Year" = school_year,
+         "Sex" = sex,
+         "Ethnicity" = hispanic,
+         "Race" = race,
+         "Special Ed" = sped,
+         "FRP" = eco,
+         "EL" = el)
+
+demo$`Special Ed` <- factor(demo$`Special Ed`, levels = c("Not SpEd", "SpEd"))
+demo$`FRP` <- factor(demo$`FRP`, levels = c("Not FRP", "FRP"))
+demo$`EL` <- factor(demo$`EL`, levels = c("Not EL", "EL"))
+
+table1 <- CreateTableOne(vars = c("Sex", "Ethnicity", "Race", "Special Ed", "FRP", "EL"), 
+                         strata = "School Year",
+                         data = demo,
+                         test = FALSE)
+
+table1
+
+kableone(table1, showAllLevels = FALSE) %>%
+  kable_classic(full_width = F, 
+                html_font = "Helvetica Neue", c("striped"))
+
+
+
+tab1 <- CreateTableOne(vars = c("Sex", "Ethnicity", "Race", "Special Ed", "FRP", "EL"), 
+                       strata = "School Year",
+                       data = demo,
+                       test = FALSE)
+
+
+# Rename "n" row
+rownames(tab)[rownames(tab) == "n"] <- "Total Students"
+colnames(tab)[colnames(tab) == "level"] <- "Level"
+
+tab
+```
+
+
+

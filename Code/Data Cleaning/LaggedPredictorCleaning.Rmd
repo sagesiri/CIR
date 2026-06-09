@@ -1,0 +1,106 @@
+---
+output: html_document
+editor_options: 
+  chunk_output_type: console
+---
+
+```{r}
+library(janitor)
+library(readr)
+library(ggplot2)
+library(readr)
+library(lubridate)
+library(scales)
+library(GGally)
+library(readxl)
+library(ggpubr)
+library(vip)
+library(ranger)
+library(bestglm)
+library(tidymodels)
+library(tidyverse)
+```
+
+```{r}
+#| label: Data Loading
+
+important_cohorts <- read_csv("Data/important_cohorts.csv") |> 
+   mutate(group = as.factor(group))
+
+full_table <- read_csv("Data/full_table_4_1.csv")
+
+set.seed(12345)
+```
+
+```{r}
+#| label: Selecting Data for 2025 Cohort
+
+students_cohort_25 <- important_cohorts |>
+  filter(school_year == "2025") |>
+  select(state_ede_number, group, gender)
+
+full_table_2024 <- full_table |> 
+  filter(school_year == "2023") |> 
+  select(-gender)
+
+students_cohort_25 |> 
+  left_join(full_table_2024, join_by(state_ede_number)) |> 
+  count(gender)
+
+lagged_25 <- students_cohort_25 |> 
+  left_join(full_table_2023, join_by(state_ede_number)) |> 
+  mutate(sex_gen_identity = case_when(sex != gender ~ "Different",
+                                      sex == gender ~ "Same",
+                                      is.na(gender) | is.na(sex) ~ "Unknown",
+                                      .default = NA))
+```
+
+```{r}
+#| label: Selecting Data for 2024 Cohort
+
+students_cohort_24 <- important_cohorts |>
+  filter(school_year == "2024") |>
+  select(state_ede_number, group, gender)
+
+full_table_2023 <- full_table |> 
+  filter(school_year == "2022") |> 
+  select(-gender)
+
+lagged_24 <- students_cohort_24 |> 
+  left_join(full_table_2023, join_by(state_ede_number)) |> 
+  mutate(sex_gen_identity = case_when(sex != gender ~ "Different",
+                                      sex == gender ~ "Same",
+                                      is.na(gender) | is.na(sex) ~ "Unknown",
+                                      .default = NA))
+
+```
+
+```{r}
+#| label: Selecting Data for 2023 Cohort
+
+students_cohort_23 <- important_cohorts |>
+  filter(school_year == "2023") |>
+  select(state_ede_number, group, gender)
+
+full_table_2022 <- full_table |> 
+  filter(school_year == "2021") |> 
+  select(-gender)
+
+lagged_23 <- students_cohort_23 |> 
+  left_join(full_table_2022, join_by(state_ede_number)) |> 
+  mutate(sex_gen_identity = case_when(sex != gender ~ "Different",
+                                      sex == gender ~ "Same",
+                                      is.na(gender) | is.na(sex) ~ "Unknown",
+                                      .default = NA))
+
+```
+
+```{r}
+#| label: Full Lagged Cohorts
+
+student_cohorts_lagged <- bind_rows(lagged_25, lagged_24)
+
+#write_csv(student_cohorts_lagged, "Data/student_cohorts_lagged.csv")
+```
+
+

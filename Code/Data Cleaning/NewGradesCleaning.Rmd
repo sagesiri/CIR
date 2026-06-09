@@ -1,0 +1,379 @@
+---
+output: html_document
+editor_options: 
+  chunk_output_type: console
+---
+
+**Library Loading**
+
+```{r}
+library(janitor)
+library(stringr)
+library(readr)
+library(ggplot2)
+library(readr)
+library(tidyverse)
+```
+
+
+```{r}
+NMS_Grades <- read_csv("Data/Grades/NMS_Grades_Raw.csv")
+
+NHS_Grades <- read_csv("Data/Grades/NHS_Grades_Raw.csv")
+
+#BW_Grades <- read_csv("Data/Grades/BW Grades SY 21-SY25.xlsx - Sheet1.csv")
+```
+
+How do we account for P/F, NG, N, NC when turning the grade into a GPA?
+
+```{r}
+NMS_Grades_Clean <- NMS_Grades |> 
+  clean_names() |> 
+  pivot_longer(cols = c(x2025_grade_school_year, x2024_grade_school_year, x2023_grade_school_year, x2022_grade_school_year, x2021_grade_school_year),
+               names_to = "Year",
+               values_to = "School_Year") |> 
+  drop_na(School_Year) |> 
+  pivot_longer(cols = c(x2025_q2, x2025_q4, x2024_q2, x2024_q4, x2023_q2, x2023_q4, x2022_q2, x2022_q4, x2021_q2, x2021_q4),
+               names_to = "Quarter",
+               values_to = "Grade") |> 
+  drop_na(Grade) |> 
+  mutate(Quarter = case_when(Quarter == "x2025_q2" ~ 2,
+                   Quarter == "x2024_q2" ~ 2,
+                   Quarter == "x2023_q2" ~ 2,
+                   Quarter == "x2022_q2" ~ 2,
+                   Quarter == "x2021_q2" ~ 2,
+                   Quarter == "x2025_q4" ~ 4,
+                   Quarter == "x2024_q4" ~ 4,
+                   Quarter == "x2023_q4" ~ 4,
+                   Quarter == "x2022_q4" ~ 4,
+                   Quarter == "x2021_q4" ~ 4,)) |> 
+  pivot_longer(cols = c(x2025_grade_subject_code, x2024_grade_subject_code, x2023_grade_subject_code, x2022_grade_subject_code, x2021_grade_subject_code),
+               names_to = "Code_Name",
+               values_to = "Code") |> 
+  drop_na(Code) |> 
+  pivot_longer(cols = c(x2025_grade_course_desc, x2024_grade_course_desc, x2023_grade_course_desc, x2022_grade_course_desc, x2021_grade_course_desc),
+               names_to = "Desc_Name",
+               values_to = "Description") |> 
+  drop_na(Description) |> 
+  select(!Year & !Code_Name & !Desc_Name) |> 
+  mutate(Grade_Numeric = case_when(`Grade` == "A" ~ 4,
+                                `Grade` == "A-" ~ 3.7,
+                                `Grade` == "B+" ~ 3.3,
+                                `Grade` == "B" ~ 3,
+                                `Grade` == "B-" ~ 2.7,
+                                `Grade` == "C+" ~ 2.3,
+                                `Grade` == "C" ~ 2,
+                                `Grade` == "C-" ~ 1.7,
+                                `Grade` == "D+" ~ 1.3,
+                                `Grade` == "D" ~ 1,
+                                `Grade` == "F" ~ 0,
+                                .default = NA),
+         Quarter = ifelse(Quarter == 2, 1, 2)) |>
+  rename("Semester" = "Quarter") |>
+  group_by(state_ede_number, School_Year, Semester) |>
+  mutate(Semester_GPA = sum(Grade_Numeric, na.rm = TRUE) / n()) |>
+  ungroup() |>
+  group_by(state_ede_number, School_Year) |>
+  mutate(Year_GPA = sum(Grade_Numeric, na.rm = TRUE) / n()) |>
+  ungroup()
+```
+
+```{r}
+#write_csv(NMS_Grades_Clean, "Data/Grades/New_NMS_Grades_Clean.csv")
+```
+
+```{r}
+# only includes info for 2025, 2024, and 2023
+
+NHS_Grades_Clean <- NHS_Grades |> 
+  clean_names() |> 
+  mutate(x2025_grade_school_year = ifelse(!is.na(x2024_grade_course_desc), 2025, NA),
+         x2024_grade_school_year = ifelse(!is.na(x2024_grade_course_desc), 2024, NA),
+         x2023_grade_school_year = ifelse(!is.na(x2023_grade_course_desc), 2023, NA)) |>
+  pivot_longer(cols = c(x2025_grade_school_year, x2024_grade_school_year, x2023_grade_school_year),
+               names_to = "Year",
+               values_to = "School_Year") |> 
+  drop_na(School_Year) |> 
+  pivot_longer(cols = c(x2025_s1, x2025_s2, x2024_s1, x2024_s2, x2023_s1, x2023_s2),
+               names_to = "Semester",
+               values_to = "Grade") |> 
+  drop_na(Grade) |> 
+  mutate(Semester = case_when(Semester == "x2025_s1" ~ 1,
+                   Semester == "x2024_s1" ~ 1,
+                   Semester == "x2023_s1" ~ 1,
+                   Semester == "x2025_s2" ~ 2,
+                   Semester == "x2024_s2" ~ 2,
+                   Semester == "x2023_s2" ~ 2)) |> 
+  pivot_longer(cols = c(x2025_grade_subject_code, x2024_grade_subject_code, x2023_grade_subject_code),
+               names_to = "Code_Name",
+               values_to = "Code") |> 
+  drop_na(Code) |> 
+  pivot_longer(cols = c(x2025_grade_course_desc, x2024_grade_course_desc, x2023_grade_course_desc),
+               names_to = "Desc_Name",
+               values_to = "Description") |> 
+  drop_na(Description) |> 
+  select(!Year & !Code_Name & !Desc_Name) |> 
+  mutate(Grade_Numeric = case_when(`Grade` == "A" ~ 4,
+                                `Grade` == "A-" ~ 3.7,
+                                `Grade` == "B+" ~ 3.3,
+                                `Grade` == "B" ~ 3,
+                                `Grade` == "B-" ~ 2.7,
+                                `Grade` == "C+" ~ 2.3,
+                                `Grade` == "C" ~ 2,
+                                `Grade` == "C-" ~ 1.7,
+                                `Grade` == "D+" ~ 1.3,
+                                `Grade` == "D" ~ 1,
+                                `Grade` == "F" ~ 0,
+                                .default = NA)) |>
+  group_by(state_ede_number, School_Year, Semester) |>
+  mutate(Semester_GPA = sum(Grade_Numeric, na.rm = TRUE) / n()) |>
+  ungroup() |>
+  group_by(state_ede_number, School_Year) |>
+  mutate(Year_GPA = sum(Grade_Numeric, na.rm = TRUE) / n()) |>
+  ungroup()
+```
+
+```{r}
+# 2022 grade cleaning 
+
+NHS_Grades_22 <- read_csv("Data/Grades/nhs_raw_fy_21_22.csv")
+
+NHS_Grades_Clean_22 <- NHS_Grades_22 |> 
+  clean_names() |> 
+  rename(School_Year = x2022_grade_school_year) |>
+  drop_na(School_Year) |> 
+  pivot_longer(cols = c(x2022_s1, x2022_s2),
+               names_to = "Semester",
+               values_to = "Grade") |> 
+  drop_na(Grade) |> 
+  mutate(Semester = case_when(Semester == "x2022_s1" ~ 1,
+                   Semester == "x2022_s2" ~ 2)) |> 
+  rename(Code = x2022_grade_subject_code) |> 
+  drop_na(Code) |> 
+  rename(Description = x2022_grade_course_desc) |> 
+  drop_na(Description) |> 
+  mutate(Grade_Numeric = case_when(`Grade` == "A" ~ 4,
+                                `Grade` == "A-" ~ 3.7,
+                                `Grade` == "B+" ~ 3.3,
+                                `Grade` == "B" ~ 3,
+                                `Grade` == "B-" ~ 2.7,
+                                `Grade` == "C+" ~ 2.3,
+                                `Grade` == "C" ~ 2,
+                                `Grade` == "C-" ~ 1.7,
+                                `Grade` == "D+" ~ 1.3,
+                                `Grade` == "D" ~ 1,
+                                `Grade` == "D-" ~ 0.7,
+                                `Grade` == "F" ~ 0,
+                                .default = NA)) |>
+  group_by(state_ede_number, School_Year, Semester) |>
+  mutate(Semester_GPA = sum(Grade_Numeric, na.rm = TRUE) / n()) |>
+  ungroup() |>
+  group_by(state_ede_number, School_Year) |>
+  mutate(Year_GPA = sum(Grade_Numeric, na.rm = TRUE) / n()) |>
+  ungroup() |>
+  select(!x2021_grade_school_year & !x2021_grade_subject_code & !x2021_grade_course_desc & !x2021_s1 & !x2021_s2)
+```
+
+```{r}
+#Joining the data sets
+
+NHS_Grades_Clean <- NHS_Grades_Clean |>
+  full_join(NHS_Grades_Clean_22)
+
+```
+
+```{r}
+#write_csv(NHS_Grades_Clean, "Data/Grades/New_NHS_Grades_Clean.csv")
+```
+
+
+```{r}
+updated_grades <- read_csv("Data/Grades/updated_grades_raw.csv")
+
+nhs_grades_22 <- updated_grades |>
+  clean_names() |>
+  select(state_ede_number, grad_year, x2022_grade_school_year, x2022_grade_subject_code, x2022_grade_course_desc, x2022_s1, x2022_s2) |>
+  filter(!is.na(x2022_grade_school_year)) |>
+  rename(School_Year = x2022_grade_school_year) |>
+  drop_na(School_Year) |> 
+  pivot_longer(cols = c(x2022_s1, x2022_s2),
+               names_to = "Semester",
+               values_to = "Grade") |> 
+  drop_na(Grade) |> 
+  mutate(Semester = case_when(Semester == "x2022_s1" ~ 1,
+                   Semester == "x2022_s2" ~ 2)) |> 
+  rename(Code = x2022_grade_subject_code) |> 
+  drop_na(Code) |> 
+  rename(Description = x2022_grade_course_desc) |> 
+  drop_na(Description) |> 
+  mutate(Grade_Numeric = case_when(`Grade` == "A" ~ 4,
+                                `Grade` == "A-" ~ 3.7,
+                                `Grade` == "B+" ~ 3.3,
+                                `Grade` == "B" ~ 3,
+                                `Grade` == "B-" ~ 2.7,
+                                `Grade` == "C+" ~ 2.3,
+                                `Grade` == "C" ~ 2,
+                                `Grade` == "C-" ~ 1.7,
+                                `Grade` == "D+" ~ 1.3,
+                                `Grade` == "D" ~ 1,
+                                `Grade` == "D-" ~ 0.7,
+                                `Grade` == "F" ~ 0,
+                                .default = NA)) |>
+  group_by(state_ede_number, School_Year, Semester) |>
+  mutate(Semester_GPA = sum(Grade_Numeric, na.rm = TRUE) / n()) |>
+  ungroup() |>
+  group_by(state_ede_number, School_Year) |>
+  mutate(Year_GPA = sum(Grade_Numeric, na.rm = TRUE) / n()) |>
+  ungroup()
+
+
+```
+
+```{r}
+NHS_Grades_Clean_Update <- NHS_Grades_Clean |>
+  full_join(nhs_grades_22) |>
+  distinct(state_ede_number, School_Year, Semester, Grade, Code, Description, .keep_all = TRUE) 
+
+write_csv(NHS_Grades_Clean_Update, "Data/Grades/New_NHS_Grades_Clean_Update.csv")
+```
+
+# Feature Engineering
+
+```{r}
+NMS_Grades_features <- NMS_Grades_Clean |>
+  select(-Semester) |>
+  distinct(state_ede_number, grad_year, School_Year, Code, Description, .keep_all = TRUE) |>
+  mutate(if_stem = ifelse(Code %in% c("MAT", "SCI", "IT"), 1, 0),
+         if_c_or_below = ifelse(Grade_Numeric <= 2, 1, 0)) |>
+  group_by(state_ede_number, School_Year) |>
+  mutate(num_classes = n(),
+         num_stem = sum(if_stem, na.rm = TRUE),
+         pct_stem = num_stem / num_classes,
+         num_c_or_below = sum(if_c_or_below, na.rm = TRUE),
+         pct_c_or_below = num_c_or_below / num_classes) |>
+  select(-if_stem, -if_c_or_below, -Grade, -Code, -Description, -Grade_Numeric) |>
+  distinct(state_ede_number, School_Year, .keep_all = TRUE) |>
+  filter(School_Year != "2021")
+
+
+NHS_Grades_features <- NHS_Grades_Clean_Update |>
+  select(-Semester) |>
+  distinct(state_ede_number, grad_year, School_Year, Code, Description, .keep_all = TRUE) |>
+  mutate(if_ap = ifelse(str_detect(Description, "AP"), 1, 0),
+         if_stem = ifelse(Code %in% c("MAT", "SCI"), 1, 0),
+         if_c_or_below = ifelse(Grade_Numeric <= 2, 1, 0)) |>
+  group_by(state_ede_number, School_Year) |>
+  mutate(num_classes = n(),
+         num_ap = sum(if_ap, na.rm = TRUE),
+         pct_ap = num_ap / num_classes,
+         num_stem = sum(if_stem, na.rm = TRUE),
+         pct_stem = num_stem / num_classes,
+         num_c_or_below = sum(if_c_or_below, na.rm = TRUE),
+         pct_c_or_below = num_c_or_below / num_classes) |>
+  select(-if_stem, -if_c_or_below, -if_ap, -Grade, -Code, -Description, -Grade_Numeric) |>
+  distinct(state_ede_number, School_Year, .keep_all = TRUE) |>
+  filter(School_Year != "2021")
+```
+
+```{r}
+nhs_nms_grades <- NMS_Grades_features |>
+  full_join(NHS_Grades_features) |>
+  group_by(state_ede_number) |>
+  arrange(desc(School_Year))
+
+nhs_nms_grades |>
+  distinct(state_ede_number)
+```
+
+```{r}
+write_csv(nhs_nms_grades, "Data/Grades/nhs_nms_grades.csv")
+```
+
+```{r}
+full_table <- read_csv("Data/full_table_4_1.csv")
+```
+
+```{r}
+a <- full_table |>
+  select(-school_fullname, -Semester_GPA, -Year_GPA, -num_classes, -num_stem, -pct_stem, -num_c_or_below, -pct_c_or_below, -num_ap, -pct_ap) |>
+  full_join(nhs_nms_grades, by = c("state_ede_number", "school_year" = "School_Year"))
+```
+
+
+```{r}
+new_na_grades <- a |>
+  filter(is.na(Semester_GPA))
+
+new_na_grades |>
+  group_by(school_year, e_w_grad_yr) |>
+  summarize(n = n()) |>
+  arrange(school_year)
+```
+
+
+
+
+
+```{r}
+BW_Grades_Clean <- BW_Grades |> 
+   clean_names() |> 
+   mutate(x2025_grade_school_year = ifelse(!is.na(x2025_academic_subject), 2025, NA),
+          x2024_grade_school_year = ifelse(!is.na(x2024_academic_subject), 2024, NA),
+          x2023_grade_school_year = ifelse(!is.na(x2023_academic_subject), 2023, NA),
+          x2022_grade_school_year = ifelse(!is.na(x2022_academic_subject), 2022, NA),
+          x2021_grade_school_year = ifelse(!is.na(x2021_academic_subject), 2021, NA)) |>
+   pivot_longer(cols = c(x2025_grade_school_year, x2024_grade_school_year, x2023_grade_school_year, x2022_grade_school_year, x2021_grade_school_year),
+                names_to = "Year",
+                values_to = "School_Year") |> 
+   drop_na(School_Year) |>
+  mutate(x2025_q2 = as.factor(x2025_q2),
+         x2025_q4 = as.factor(x2025_q4),
+         x2024_q2 = as.factor(x2024_q2),
+         x2024_q4 = as.factor(x2024_q4),
+         x2023_q12 = as.factor(x2023_q12),
+         x2023_q34 = as.factor(x2023_q34),
+         x2022_q12 = as.factor(x2022_q12),
+         x2022_q34 = as.factor(x2022_q34),
+         x2021_q12 = as.factor(x2021_q12),
+         x2021_q34 = as.factor(x2021_q34)) |>
+  pivot_longer(cols = c(x2025_q2, x2025_q4, x2024_q2, x2024_q4, x2023_q12, x2023_q34, x2022_q12, x2022_q34, x2021_q12, x2021_q34),
+               names_to = "Semester",
+               values_to = "Grade") |> 
+  drop_na(Grade) |> 
+  mutate(Semester = case_when(Semester == "x2025_q2" ~ 1,
+                   Semester == "x2025_q4" ~ 2,
+                   Semester == "x2024_q2" ~ 1,
+                   Semester == "x2024_q4" ~ 2,
+                   Semester == "x2023_q12" ~ 1,
+                   Semester == "x2023_q34" ~ 2,
+                   Semester == "x2022_q12" ~ 1,
+                   Semester == "x2022_q34" ~ 2,
+                   Semester == "x2021_q12" ~ 1,
+                   Semester == "x2021_q34" ~ 2)) |> 
+  pivot_longer(cols = c(x2025_academic_subject, x2024_academic_subject, x2023_academic_subject, x2022_academic_subject, x2021_academic_subject),
+               names_to = "Academic_Subject",
+               values_to = "Subject") |> 
+  drop_na(Subject) |> 
+  pivot_longer(cols = c(x2025_academic_skill, x2024_academic_skill, x2023_academic_skill, x2022_academic_skill, x2021_academic_skill),
+               names_to = "Academic_Skill",
+               values_to = "Skill") |> 
+  drop_na(Skill) |> 
+  select(!Year & !Academic_Subject & !Academic_Skill) |> 
+  filter(Subject != "NEXT YEAR GRADE") |>
+  group_by(state_ede_number, School_Year) |>
+  mutate(Grade = as.numeric(Grade),
+         Year_Grade_Avg = mean(Grade),
+         Grad_Year_Numeric = as.numeric(grad_year),
+         School_Year_Numeric = as.numeric(School_Year)) |>
+  ungroup() |>
+  mutate(Grade_Level = 12 - (Grad_Year_Numeric - School_Year_Numeric),
+         Grade_Level = ifelse(Grade_Level == 0, "KG", Grade_Level)) |>
+  select(-Grad_Year_Numeric, -School_Year_Numeric) |>
+  filter(Grade_Level >= 0)
+```
+
+```{r}
+#write_csv(BW_Grades_Clean, "Data/Grades/New_BW_Grades_Clean.csv")
+```
+
+

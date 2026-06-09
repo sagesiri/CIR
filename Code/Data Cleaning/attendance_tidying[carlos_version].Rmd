@@ -1,0 +1,204 @@
+---
+title: "logistic_regression_test"
+author: "Carlos"
+date: "2026-03-06"
+output: html_document
+editor_options: 
+  chunk_output_type: console
+---
+
+```{r setup, include=FALSE}
+knitr::opts_knit$set(root.dir = "/home/rstudio/users/roback/Northfield_Schools/")
+options(scipen = 999)
+library(tidyverse)
+library(janitor)
+library(readr)
+library(ggplot2)
+library(readr)
+```
+
+
+### Attendance data
+
+Schools include
+
+Northfield High School
+Northfield Middle School
+Greenvale Park - Elementary
+Bridgewater - Elementary
+Spring Creek - Elementary 
+
+```{r}
+
+# vector of column names for hs and ms/elem attendance data
+hs_cnames <- c("year","member_days",
+               "days_possible","days_unexcused", "days_excused",
+               "state_ede_no","absence_total","grade_yr")
+sch_cnames <- c("sch_abr", "sch_name", "absence_total", "year",
+                "days_possible", "member_days", "days_unexcused",
+                "days_excused", "grade_yr","ent", "state_ede_no")
+
+# creating a list of data frames for easier environment and application of similar functions across data sets
+attendance <- list(
+  nhs_new = read_csv("Data/Attendance/attendance_NHS_1.csv", 
+                     col_names = hs_cnames, skip = 1,
+                     col_types = "iddddcdd"),
+  nhs = read_csv("Data/Attendance/attendance_NHS.csv",
+                     col_names = hs_cnames, skip = 1,
+                     col_types = "iddddcdd"),
+  nms = read_csv("Data/Attendance/attendance_NMS.csv",
+                     col_names = sch_cnames, skip = 1,
+                     col_types = "ccdiccddccc"),
+  gvp = read_csv("Data/Attendance/attendance_GVP.csv",
+                     col_names = sch_cnames, skip = 1,
+                     col_types = "ccdiccddccc"),
+  bw = read_csv("Data/Attendance/attendance_BW.csv",
+                     col_names = sch_cnames, skip = 1,
+                     col_types = "ccdiccddccc"), 
+  sc = read_csv("Data/Attendance/attendance_SC.csv",
+                     col_names = sch_cnames, skip = 1,
+                     col_types = "ccdiccddccc")
+)
+
+# wrangling data so that they have the same columns and order
+
+attendance$nhs_new <- attendance$nhs_new %>% 
+  mutate(sch_abr = rep("nhs"),
+         sch_name = rep("NORTHFIELD HIGH SCHOOL"),
+         ent = rep("300")
+         ) %>% 
+  mutate(grade_yr = 12 - (grade_yr-year))
+
+attendance$nhs <- attendance$nhs %>% 
+  mutate(sch_abr = rep("nhs"),
+         sch_name = rep("NORTHFIELD HIGH SCHOOL"),
+         ent = rep("300")
+         ) %>% 
+  mutate(grade_yr = 12 - (grade_yr-year))
+
+attendance <- lapply(attendance, \(x) x %>% 
+                       relocate(sch_abr, sch_name, year, state_ede_no, grade_yr, member_days,
+                                days_possible, days_excused, days_unexcused, absence_total)
+                     )
+```
+
+Not sure what these parse error value are supposed to be - but they're being removed whenever we read in the csv file
+
+edit: 3/10 7:50pm, Noticed that its only in the KG grades. Just need to remove the comma so that the values are read in correctly
+
+```{r}
+# bridge water rows that could not be parsed by read_csv
+parse_errors <- lapply(attendance, \(x) problems(x)) # putting all my problems in a list
+elem <- c(4,5,6) # selecting only elementary schools
+
+attendance <- lapply(attendance, \(elem) elem %>% 
+                       mutate(member_days = str_remove(member_days, ","),
+                              days_possible = str_remove(days_possible, ",")) %>% 
+                       mutate(member_days = as.numeric(member_days),
+                              days_possible = as.numeric(days_possible)))
+
+# checking that those values with commas were removed 
+# attendance$sc %>% 
+#   filter(member_days == "1080.72")
+
+```
+
+State EDE No. appears to have different widths as leading zeroes are trimmed when reading in the data.
+
+```{r}
+# lapply(attendance,
+#        \(x) x %>%
+#          distinct(state_ede_no) %>%
+#          mutate(width = str_width(state_ede_no)) %>% 
+#          count(width))
+
+# only in the NHS new data does there appear to be uneven string widths
+
+attendance[["nhs_new"]] <- attendance[["nhs_new"]] %>% 
+  mutate(state_ede_no = str_pad(state_ede_no, 13, side = "left", pad = "0"))
+
+# binding list data frames into a single data frame
+
+attendance_full <- do.call(rbind, lapply(attendance, \(x) as.data.frame(x)))
+
+# filtering by year and removing any NAs. also recoding grade_yr to be an ordered factor variable. 
+# mutating absentee rate variable and rounding to nearest tenths
+
+attendance_full <- attendance_full %>%
+  filter(year >= 2021 & !is.na(year)) %>% 
+  mutate(grade_yr = recode(grade_yr, "9" = "09", "8" = "08")) %>% 
+  mutate(grade_yr = factor(grade_yr,
+                           levels = c("PK", "KG", "01", "02", "03", "04", "05", "06",
+                                      "07", "08", "09", "10", "11", "12", "13", "14"),
+                           ordered = T),
+         excused_rate = (days_excused / days_possible) * 100,
+         unexcused_rate = (days_unexcused / days_possible) * 100,
+         absent_rate = ((days_excused + days_unexcused) / days_possible) * 100) %>% 
+  mutate(across(ends_with("rate"), \(x) round(x, digits = 2)))
+
+
+```
+
+```{r}
+# read in id match data and full table, changing a few column names to be consistent with other data frames.
+# also changing column types to be characters for easier manipulation of string widths
+
+full_table <- read_csv("Data/full_table_4_1.csv") %>%
+  rename("state_ede_no" = "state_ede_number",
+         "year" = "school_year") %>% 
+  select(-c(excused_rate, unexcused_rate, absent_rate))
+id_match <- read_csv("Data/id_matches_tidy.csv",
+                     col_names = c("state_ede_no",
+                                   "student_number",
+                                   "student_int_id"),
+                     skip = 1, col_types = "ccc") %>% 
+  mutate(state_ede_no = str_pad(state_ede_no, 13,
+                                side = "left", pad = "0"))
+```
+
+```{r}
+
+# check with Noah, Cathal and Siri to see this is looking right 
+
+att_join <- attendance_full %>% 
+  filter(state_ede_no %in% full_table$state_ede_no) %>% 
+  filter(state_ede_no %in% id_match$state_ede_no) %>% 
+  left_join(full_table, join_by(state_ede_no, year)) %>% 
+  select(-gender.y, -gender.x)
+
+write_csv(att_join, "attendance[carlos_version].csv")
+
+```
+
+```{r}
+
+att_join %>% 
+  filter(sch_abr == "nhs") %>% 
+  distinct(state_ede_no, .keep_all = T) %>% 
+  count(year) 
+
+```
+
+```{r}
+new_nhs_attendance <- read_csv("Data/Attendance/new_nhs_attendance.csv",
+                     col_names = hs_cnames, skip = 1)
+
+new_att_join <- new_nhs_attendance %>% 
+  filter(state_ede_no %in% full_table$state_ede_no) %>% 
+  left_join(full_table, join_by(state_ede_no, year))%>% 
+  select(-gender.y, -gender.x)
+
+```
+
+```{r}
+
+full_table <- full_table %>% 
+  mutate(school_fullname = case_when(is.na(school_fullname) == TRUE ~ "HIGH SCHOOL",
+                                     .default = school_fullname))
+
+nhs <- full_table %>% 
+  filter(school_fullname == "HIGH SCHOOL")
+
+colnames(nhs)
+```
+

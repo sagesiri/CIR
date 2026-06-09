@@ -1,0 +1,271 @@
+---
+output: html_document
+editor_options: 
+  chunk_output_type: console
+---
+
+```{r}
+library(janitor)
+library(readr)
+library(ggplot2)
+library(readr)
+library(lubridate)
+library(scales)
+library(GGally)
+library(readxl)
+library(ggpubr)
+library(vip)
+library(ranger)
+library(bestglm)
+library(tidymodels)
+library(tidyverse)
+```
+
+```{r}
+full_table_4 <- read_csv("Data/full_table_4_1.csv")
+```
+
+# 2022 - 2023
+
+```{r}
+
+#| label: Creating GPA Change 22-23
+
+ids_22_23 <- full_table_4 |> 
+  filter(school_year == "2022" | school_year == "2023") |>
+  filter(!is.na(year_gpa)) |> 
+  count(state_ede_number) |> 
+  filter(n == 2) |> 
+  select(state_ede_number)
+
+gpa_change_22_23 <- full_table_4 |> 
+  filter(school_year == "2022" | school_year == "2023") |>
+  filter(!is.na(year_gpa)) |> 
+  filter(state_ede_number %in% ids_22_23$state_ede_number) |> 
+  group_by(state_ede_number) |>
+  arrange(school_year, .by_group = TRUE) |>
+#  select(state_ede_number, school_year, year_gpa) |>
+  mutate(next_year = lead(year_gpa)) |>
+  filter(!is.na(next_year)) |>
+  mutate(gpa_diff = next_year - year_gpa) |> 
+  ungroup()
+
+act_22_23 <- gpa_change_22_23 |>
+  filter(!is.na(composite))
+```
+
+# 2023 - 2024
+
+```{r}
+
+#| label: Creating GPA Change 23-24
+
+ids_23_24 <- full_table_4 |> 
+  filter(school_year == "2023" | school_year == "2024") |>
+  filter(!is.na(year_gpa)) |> 
+  count(state_ede_number) |> 
+  filter(n == 2) |> 
+  select(state_ede_number)
+
+gpa_change_23_24 <- full_table_4 |> 
+  filter(school_year == "2023" | school_year == "2024") |>
+  filter(!is.na(year_gpa)) |> 
+  filter(state_ede_number %in% ids_23_24$state_ede_number) |> 
+  group_by(state_ede_number) |>
+  arrange(school_year, .by_group = TRUE) |>
+#  select(state_ede_number, school_year, year_gpa) |>
+  mutate(next_year = lead(year_gpa)) |>
+  filter(!is.na(next_year)) |>
+  mutate(gpa_diff = next_year - year_gpa) |> 
+  ungroup()
+
+act_23_24 <- gpa_change_23_24 |>
+  filter(!is.na(composite))
+```
+
+# 2024-2025
+
+```{r}
+
+#| label: Creating GPA Change 23-24
+
+ids_24_25 <- full_table_4 |> 
+  filter(school_year == "2024" | school_year == "2025") |>
+  filter(!is.na(year_gpa)) |> 
+  count(state_ede_number) |> 
+  filter(n == 2) |> 
+  select(state_ede_number)
+
+gpa_change_24_25 <- full_table_4 |> 
+  filter(school_year == "2024" | school_year == "2025") |>
+  filter(!is.na(year_gpa)) |> 
+  filter(state_ede_number %in% ids_24_25$state_ede_number) |> 
+  group_by(state_ede_number) |>
+  arrange(school_year, .by_group = TRUE) |>
+#  select(state_ede_number, school_year, year_gpa) |>
+  mutate(next_year = lead(year_gpa)) |>
+  filter(!is.na(next_year)) |>
+  mutate(gpa_diff = next_year - year_gpa) |> 
+  ungroup()
+
+act_24_25 <- gpa_change_24_25 |>
+  filter(!is.na(composite))
+```
+
+```{r}
+all_gpa_change <- rbind(act_22_23, act_23_24, act_24_25) # none from 22-23???
+```
+
+
+```{r}
+#| label: Visualizing GPA Change
+gpa_change_23_24 |> 
+  count(gpa_diff) |> 
+  arrange(desc(n))
+
+gpa_change_23_24 |> 
+  ggplot(aes(x=gpa_diff)) +
+  geom_boxplot() 
+
+all_gpa_change |> 
+  ggplot(aes(x=gpa_diff)) +
+  geom_boxplot() 
+```
+
+# Models
+
+```{r}
+#| label: Creating training and testing datasets
+
+set.seed(12345)
+
+tree_split <- initial_split(all_gpa_change, 
+                           prop = 0.8)
+tree_train_tbl <- training(tree_split)
+tree_test_tbl <- testing(tree_split)
+```
+
+```{r, include = FALSE}
+#| label: Random Forest
+
+# Bootstrap setting up parameters for optimization
+
+set.seed(12345)
+
+rf_boot<- bootstraps(tree_train_tbl, times = 10)
+
+rf_recipe <- 
+  recipe(gpa_diff ~ sped +
+eco +
+el +
+sex +
+gender +
+sex_gen_identity +
+fed_eth +
+hispanic +
+race +
+sped_change +
+eco_change +
+unexcused_rate +
+num_classes +
+num_stem +
+num_ap +
+adsis_service_hours +
+math_service +
+reading_service +
+behavior_service +
+social_skills_level +
+internalizing_emotional_behaviors_i_ebc_level +
+externalizing_emotional_behaviors_e_ebc_level +
+emotional_behaviors_concern_recommended_follow_up +
+ss_change +
+internalizing_change +
+externalizing_change +
+followup_change +
+num_incidents +
+pct_off +
+pct_classroom +
+pct_hallway +
+pct_playground +
+pct_cafeteria +
+pct_other +
+noncompliance +
+interpersonal +
+safety +
+sex_gen_identity, 
+         data = tree_train_tbl) |>
+      step_unknown() |>
+      step_nzv() |>
+      step_normalize()
+
+    
+# Random Forest model specification
+
+rf_spec <- 
+  rand_forest(trees = 100, mtry = 24) |> #optimize mtry eventually
+  set_mode("regression") |> 
+  set_engine("ranger", importance = "impurity") 
+
+
+# Random Forest workflow
+
+ranger_workflow <- 
+  workflow() |> 
+  add_recipe(rf_recipe) |> 
+  add_model(rf_spec)
+
+# fitting Random Forest
+
+rf <- fit(ranger_workflow, tree_train_tbl)
+
+# evaluation - Bootstraps
+
+res_RF_boots <- fit_resamples(rf, rf_boot)
+collect_metrics(res_RF_boots)
+
+# variable importance
+
+rf_importance <- vi(rf) #RF is non-parametric so no direction
+
+# plot importance
+
+rf_importance |>
+  ggplot(aes(x = reorder(Variable, Importance), y = Importance)) +
+  geom_bar(stat = "identity") +
+  coord_flip() +
+  labs(title = paste0("Random Forest Model Importance of Variables, GPA Change"),
+       y = "Importance",
+       x = "Variable") +
+  theme_minimal()
+```
+
+
+```{r}
+model <- glm(gpa_diff ~
+               unexcused_rate +
+               excused_rate +
+               num_classes +
+               pct_stem +
+               social_skills_level, data = gpa_change_23_24, family = gaussian(link = "identity"))
+
+car::vif(model)
+
+summary(model)
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

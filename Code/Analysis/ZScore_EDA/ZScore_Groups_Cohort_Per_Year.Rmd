@@ -1,0 +1,83 @@
+---
+title: "ZScore_Groups_Cohort_Per_Year"
+output: pdf_document
+date: "2026-3-8"
+editor_options: 
+  chunk_output_type: console
+---
+
+```{r}
+#| label: Library Loading
+#| include: false
+
+library(tidyverse)
+library(rpart.plot)
+library(janitor)
+library(readr)
+library(ggplot2)
+library(readr)
+library(lubridate)
+library(scales)
+library(GGally)
+library(readxl)
+library(ggpubr)
+library(tidymodels)
+library(vip)
+library(ranger)
+```
+
+```{r}
+#| label: Data Loading
+
+full_table <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Data/full_table_4.csv")
+
+nhs_grades <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Data/Grades/New_NHS_Grades_Clean.csv")
+```
+
+```{r}
+nhs_grades <- nhs_grades |>
+  select(state_ede_number, School_Year, Year_GPA) |>
+  distinct()
+```
+
+
+```{r}
+#| label: Data Definition
+
+nhs_full <- full_table |>
+  filter(!is.na(composite),
+         !is.na(year_gpa)) |>
+  mutate(gpa_z = (year_gpa - mean(year_gpa)) / sd(year_gpa),
+         act_z = (composite - mean(composite)) / sd(composite),
+         diff = act_z - gpa_z,
+         abs_diff = abs(act_z - gpa_z))
+
+control <- nhs_23_24 |>
+  slice_min(abs_diff, n = 100) |>
+  select(state_ede_number)
+
+unexpected_achievers <- nhs_23_24 |>
+  slice_max(diff, n = 100) |>
+  select(state_ede_number)
+
+nhs_23_24_achievers <- nhs_23_24 |>
+  mutate(group = case_when(state_ede_number %in% control$state_ede_number ~ "Control",
+                           state_ede_number %in% unexpected_achievers$state_ede_number ~ "Unexpected Achiever",
+                           .default = "No Group"))
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

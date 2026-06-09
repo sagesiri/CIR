@@ -1,0 +1,35 @@
+---
+output: html_document
+editor_options: 
+  chunk_output_type: console
+---
+
+**Library Loading**
+
+```{r}
+library(tidyverse)
+library(janitor)
+library(readr)
+library(ggplot2)
+library(readr)
+```
+
+```{r}
+ACT_data <- read_csv("Data/ACT/ACTNPS.csv")
+```
+
+```{r}
+ACT_Clean <- ACT_data |>
+  row_to_names(row_number = 3) |> 
+  clean_names() |>
+  drop_na(state_id) |>
+  select(!last_updated_ct & !local_id & !school_name & !stem) |> 
+  mutate(test_date = mdy(test_date),
+         year = year(test_date),
+         grade = str_extract(grade, "(\\d+)"))
+```
+
+```{r}
+act <- write_csv(ACT_Clean, "Data/ACT/act.csv")
+```
+

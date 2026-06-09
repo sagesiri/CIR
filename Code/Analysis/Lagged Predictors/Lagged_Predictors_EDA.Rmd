@@ -1,0 +1,492 @@
+---
+output: html_document
+editor_options: 
+  chunk_output_type: console
+---
+
+```{r}
+library(janitor)
+library(readr)
+library(ggplot2)
+library(readr)
+library(lubridate)
+library(scales)
+library(GGally)
+library(readxl)
+library(ggpubr)
+library(vip)
+library(ranger)
+library(bestglm)
+library(tidymodels)
+library(tidyverse)
+```
+
+```{r}
+student_cohorts_lagged <- read_csv("Data/student_cohorts_lagged.csv")
+
+student_cohort_24_25 <- read_csv("Data/student_cohorts_24_25.csv")
+```
+
+```{r}
+#| label: EDA From 2 Years 
+
+# Unexcused Absence Rate
+
+student_cohorts_lagged |>
+  filter(group != "No Group") |>
+  ggplot(aes(x = unexcused_rate,
+             y = group)) +
+  geom_boxplot() +
+  stat_compare_means(comparisons = list(c("Control", "Unexpected Achiever")),
+        method = "t.test",  
+        label = "p.signif") +
+  labs(x = "Unexcused Rate",
+       y = "Group",
+       title = "Unexcused Absence Rate by Group, Lagged (23, 24, 25)")
+
+
+# Absence Rate
+
+student_cohorts_lagged |>
+  filter(group != "No Group") |>
+  ggplot(aes(x = absent_rate,
+             y = group)) +
+  geom_boxplot() +
+  stat_compare_means(comparisons = list(c("Control", "Unexpected Achiever")),
+        method = "t.test",  
+        label = "p.signif") +
+  labs(x = "Absent Rate",
+       y = "Group",
+       title = "Absence Rate by Group, Lagged  (23, 24, 25)")
+
+# Ethnicity
+
+student_cohorts_lagged |>
+  filter(group != "No Group") |>
+  group_by(group, hispanic) |>
+  count() |>
+  ungroup() |>
+  group_by(group) |>
+  mutate(total = sum(n),
+         prop = n/total) |> # prop is proportion of THIS population (students with ACT and GPA)
+  ggplot(aes(x = group,
+             y = prop,
+             group = hispanic,
+             fill = hispanic)) +
+  geom_bar(position = "dodge", 
+           stat = "identity") +
+  labs(x = "Group",
+       y = "Proportion",
+       fill = "Ethnicity",
+       title = "Ethnicity by Group, Lagged  (23, 24, 25)")+
+  scale_y_continuous(labels = scales::percent)
+
+# Race
+
+student_cohorts_lagged |>
+  group_by(group, race) |>
+  count() |>
+  ungroup() |>
+  group_by(group) |>
+  mutate(total = sum(n),
+         prop = n/total) |> # prop is proportion of THIS population (students with ACT and GPA)
+  ggplot(aes(x = group,
+             y = prop,
+             group = race,
+             fill = race)) +
+  geom_bar(position = "dodge", 
+           stat = "identity") +
+  labs(x = "Group",
+       y = "Proportion",
+       fill = "Race",
+       title = "Race by Group, Lagged  (23, 24, 25)")+
+  scale_y_continuous(labels = scales::percent)
+
+# Sex
+
+student_cohorts_lagged |>
+  group_by(group, sex) |>
+  count() |>
+  ungroup() |>
+  group_by(group) |>
+  mutate(total = sum(n),
+         percent = n/total) |> # prop is proportion of THIS population (students with ACT and GPA)
+  ggplot(aes(x = group,
+             y = percent,
+             group = sex,
+             fill = sex)) +
+  geom_bar(position = "dodge", 
+           stat = "identity") +
+  labs(x = "Group",
+       y = "Percent of Group",
+       fill = "Sex",
+       title = "Sex by Group, Lagged  (23, 24, 25)") +
+  scale_y_continuous(labels = scales::percent)
+
+# Social Skills Level
+
+student_cohorts_lagged$social_skills_level <- factor(student_cohorts_lagged$social_skills_level, levels = c(
+"Emerging",
+"Developing",
+"Competent",
+  "Advanced"))
+
+student_cohorts_lagged |>
+  filter(group != "No Group") |>
+  group_by(group, social_skills_level) |>
+  count() |>
+  ungroup() |>
+  group_by(group) |>
+  mutate(total = sum(n),
+         prop = n/total) |> # prop is proportion of THIS population (students with ACT and GPA)
+  ggplot(aes(x = group,
+             y = prop,
+             group = social_skills_level,
+             fill = social_skills_level)) +
+  geom_bar(position = "dodge", 
+           stat = "identity") +
+  scale_fill_manual(values = c("#bfbfbf","#bdd7e7", "#6baed6","#3182bd")) +
+  labs(x = "Group",
+       y = "Percent of Group",
+       fill = "Social Skills Level",
+       title = "Social Skills Level by Group, Lagged  (23, 24, 25)") +
+  scale_y_continuous(labels = scales::percent)
+
+# Internalizing Emotion Concern Level
+
+student_cohorts_lagged$internalizing_emotional_behaviors_i_ebc_level <- factor(student_cohorts_lagged$internalizing_emotional_behaviors_i_ebc_level, levels = c(
+"Concern",
+"Possible Concern",
+  "No Concern"
+))
+
+student_cohorts_lagged |>
+  filter(group != "No Group") |>
+  group_by(group, internalizing_emotional_behaviors_i_ebc_level) |>
+  count() |>
+  ungroup() |>
+  group_by(group) |>
+  mutate(total = sum(n),
+         prop = n/total) |> # prop is proportion of THIS population (students with ACT and GPA)
+  ggplot(aes(x = group,
+             y = prop,
+             group = internalizing_emotional_behaviors_i_ebc_level,
+             fill = internalizing_emotional_behaviors_i_ebc_level)) +
+  geom_bar(position = "dodge", 
+           stat = "identity") +
+  scale_fill_manual(values = c("#08519c", "#3182bd", "#6baed6")) +
+  labs(x = "Group",
+       y = "Percent of Group",
+       fill = "Internalizing Emotions Concern Level",
+       title = "Internalizing Emotions Concern Level by Group, Lagged  (23, 24, 25)") +
+  scale_y_continuous(labels = scales::percent)
+
+# Emotional Behaviors Recommended Follow Up
+
+student_cohorts_lagged$emotional_behaviors_concern_recommended_follow_up <- factor(student_cohorts_lagged$emotional_behaviors_concern_recommended_follow_up, levels = c(
+"Yes",
+"No"))
+
+student_cohorts_lagged |>
+  filter(group != "No Group") |>
+  group_by(group, emotional_behaviors_concern_recommended_follow_up) |>
+  count() |>
+  ungroup() |>
+  group_by(group) |>
+  mutate(total = sum(n),
+         prop = n/total) |> # prop is proportion of THIS population (students with ACT and GPA)
+  ggplot(aes(x = group,
+             y = prop,
+             group = emotional_behaviors_concern_recommended_follow_up,
+             fill = emotional_behaviors_concern_recommended_follow_up)) +
+  geom_bar(position = "dodge", 
+           stat = "identity") +
+  labs(x = "Group",
+       y = "Percent of Group",
+       fill = "Emotional Behaviors Recommended Follow Up?",
+       title = "Recommended Follow Up by Group, Lagged 2024 & 2025") +
+  scale_y_continuous(labels = scales::percent)
+
+# FRP
+
+student_cohorts_lagged |>
+  filter(group != "No Group") |>
+  group_by(group, eco) |>
+  count() |>
+  ungroup() |>
+  group_by(group) |>
+  mutate(total = sum(n),
+         prop = n/total) |> # prop is proportion of THIS population (students with ACT and GPA)
+  ggplot(aes(x = group,
+             y = prop,
+             group = eco,
+             fill = eco)) +
+  geom_bar(position = "dodge", 
+           stat = "identity") +
+  labs(x = "Group",
+       y = "Percent of Group",
+       fill = "FRP Status",
+       title = "FRP Status by Group, Lagged 2024 & 2025") +
+  scale_y_continuous(labels = scales::percent)
+
+# SpEd
+
+student_cohorts_lagged |>
+  filter(group != "No Group") |>
+  group_by(group, sped) |>
+  count() |>
+  ungroup() |>
+  group_by(group) |>
+  mutate(total = sum(n),
+         prop = n/total) |> # prop is proportion of THIS population (students with ACT and GPA)
+  ggplot(aes(x = group,
+             y = prop,
+             group = sped,
+             fill = sped)) +
+  geom_bar(position = "dodge", 
+           stat = "identity") +
+  labs(x = "Group",
+       y = "Percent of Group",
+       fill = "SpEd Status",
+       title = "SpEd Status by Group, Lagged 2024 & 2025") +
+  scale_y_continuous(labels = scales::percent)
+
+
+student_cohorts_lagged |> 
+ggplot(aes(x=pct_stem, y=group)) +
+  geom_boxplot()
+
+
+student_cohorts_lagged |> 
+ggplot(aes(x=pct_ap, y=group)) +
+  geom_boxplot()
+```
+student_cohorts_lagged
+
+
+Original Year Visualizations:
+
+```{r}
+#| label: EDA From Present
+
+# Unexcused Absence Rate
+
+student_cohort_24_25 |>
+  filter(group != "No Group") |>
+  ggplot(aes(x = unexcused_rate,
+             y = group)) +
+  geom_boxplot() +
+  stat_compare_means(comparisons = list(c("Control", "Unexpected Achiever")),
+        method = "t.test",  
+        label = "p.signif") +
+  labs(x = "Unexcused Rate",
+       y = "Group",
+       title = "Unexcused Absence Rate by Group, From 2024 & 2025")
+
+
+# Absence Rate
+
+student_cohort_24_25 |>
+  filter(group != "No Group") |>
+  ggplot(aes(x = absent_rate,
+             y = group)) +
+  geom_boxplot() +
+  stat_compare_means(comparisons = list(c("Control", "Unexpected Achiever")),
+        method = "t.test",  
+        label = "p.signif") +
+  labs(x = "Absent Rate",
+       y = "Group",
+       title = "Absence Rate by Group, From 2024 & 2025")
+
+# Ethnicity
+
+student_cohort_24_25 |>
+  filter(group != "No Group") |>
+  group_by(group, hispanic) |>
+  count() |>
+  ungroup() |>
+  group_by(group) |>
+  mutate(total = sum(n),
+         prop = n/total) |> # prop is proportion of THIS population (students with ACT and GPA)
+  ggplot(aes(x = group,
+             y = prop,
+             group = hispanic,
+             fill = hispanic)) +
+  geom_bar(position = "dodge", 
+           stat = "identity") +
+  labs(x = "Group",
+       y = "Proportion",
+       fill = "Ethnicity",
+       title = "Ethnicity by Group From 24&25")+
+  scale_y_continuous(labels = scales::percent)
+
+# Race
+
+student_cohort_24_25 |>
+  group_by(group, race) |>
+  count() |>
+  ungroup() |>
+  group_by(group) |>
+  mutate(total = sum(n),
+         prop = n/total) |> # prop is proportion of THIS population (students with ACT and GPA)
+  ggplot(aes(x = group,
+             y = prop,
+             group = race,
+             fill = race)) +
+  geom_bar(position = "dodge", 
+           stat = "identity") +
+  labs(x = "Group",
+       y = "Proportion",
+       fill = "Race",
+       title = "Race by Group From 24&25")+
+  scale_y_continuous(labels = scales::percent)
+
+# Gender
+
+student_cohort_24_25 |>
+  group_by(group, sex) |>
+  count() |>
+  ungroup() |>
+  group_by(group) |>
+  mutate(total = sum(n),
+         percent = n/total) |> # prop is proportion of THIS population (students with ACT and GPA)
+  ggplot(aes(x = group,
+             y = percent,
+             group = sex,
+             fill = sex)) +
+  geom_bar(position = "dodge", 
+           stat = "identity") +
+  labs(x = "Group",
+       y = "Percent of Group",
+       fill = "Sex",
+       title = "Sex by Group From 24&25") +
+  scale_y_continuous(labels = scales::percent)
+
+# Social Skills Level
+
+student_cohort_24_25$social_skills_level <- factor(student_cohort_24_25$social_skills_level, levels = c(
+"Emerging",
+"Developing",
+"Competent",
+  "Advanced"))
+
+student_cohort_24_25 |>
+  filter(group != "No Group") |>
+  group_by(group, social_skills_level) |>
+  count() |>
+  ungroup() |>
+  group_by(group) |>
+  mutate(total = sum(n),
+         prop = n/total) |> # prop is proportion of THIS population (students with ACT and GPA)
+  ggplot(aes(x = group,
+             y = prop,
+             group = social_skills_level,
+             fill = social_skills_level)) +
+  geom_bar(position = "dodge", 
+           stat = "identity") +
+  scale_fill_manual(values = c("#bfbfbf","#bdd7e7", "#6baed6","#3182bd")) +
+  labs(x = "Group",
+       y = "Percent of Group",
+       fill = "Social Skills Level",
+       title = "Social Skills Level by Group From 24&25") +
+  scale_y_continuous(labels = scales::percent)
+
+# Internalizing Emotion Concern Level
+
+student_cohort_24_25$internalizing_emotional_behaviors_i_ebc_level <- factor(student_cohort_24_25$internalizing_emotional_behaviors_i_ebc_level, levels = c(
+"Concern",
+"Possible Concern",
+  "No Concern"
+))
+
+student_cohort_24_25 |>
+  filter(group != "No Group") |>
+  group_by(group, internalizing_emotional_behaviors_i_ebc_level) |>
+  count() |>
+  ungroup() |>
+  group_by(group) |>
+  mutate(total = sum(n),
+         prop = n/total) |> # prop is proportion of THIS population (students with ACT and GPA)
+  ggplot(aes(x = group,
+             y = prop,
+             group = internalizing_emotional_behaviors_i_ebc_level,
+             fill = internalizing_emotional_behaviors_i_ebc_level)) +
+  geom_bar(position = "dodge", 
+           stat = "identity") +
+  scale_fill_manual(values = c("#08519c", "#3182bd", "#6baed6")) +
+  labs(x = "Group",
+       y = "Percent of Group",
+       fill = "Internalizing Emotions Concern Level",
+       title = "Internalizing Emotions Concern Level by Group From 24&25") +
+  scale_y_continuous(labels = scales::percent)
+
+# Emotional Behaviors Recommended Follow Up
+
+student_cohort_24_25$emotional_behaviors_concern_recommended_follow_up <- factor(student_cohort_24_25$emotional_behaviors_concern_recommended_follow_up, levels = c(
+"Yes",
+"No"))
+
+student_cohort_24_25 |>
+  filter(group != "No Group") |>
+  group_by(group, emotional_behaviors_concern_recommended_follow_up) |>
+  count() |>
+  ungroup() |>
+  group_by(group) |>
+  mutate(total = sum(n),
+         prop = n/total) |> # prop is proportion of THIS population (students with ACT and GPA)
+  ggplot(aes(x = group,
+             y = prop,
+             group = emotional_behaviors_concern_recommended_follow_up,
+             fill = emotional_behaviors_concern_recommended_follow_up)) +
+  geom_bar(position = "dodge", 
+           stat = "identity") +
+  labs(x = "Group",
+       y = "Percent of Group",
+       fill = "Emotional Behaviors Recommended Follow Up?",
+       title = "Recommended Follow Up by Group From 24&25") +
+  scale_y_continuous(labels = scales::percent)
+
+# FRP
+
+student_cohort_24_25 |>
+  filter(group != "No Group") |>
+  group_by(group, eco) |>
+  count() |>
+  ungroup() |>
+  group_by(group) |>
+  mutate(total = sum(n),
+         prop = n/total) |> # prop is proportion of THIS population (students with ACT and GPA)
+  ggplot(aes(x = group,
+             y = prop,
+             group = eco,
+             fill = eco)) +
+  geom_bar(position = "dodge", 
+           stat = "identity") +
+  labs(x = "Group",
+       y = "Percent of Group",
+       fill = "FRP Status",
+       title = "FRP Status by Group From 24&25") +
+  scale_y_continuous(labels = scales::percent)
+
+# SpEd
+
+student_cohort_24_25 |>
+  filter(group != "No Group") |>
+  group_by(group, sped) |>
+  count() |>
+  ungroup() |>
+  group_by(group) |>
+  mutate(total = sum(n),
+         prop = n/total) |> # prop is proportion of THIS population (students with ACT and GPA)
+  ggplot(aes(x = group,
+             y = prop,
+             group = sped,
+             fill = sped)) +
+  geom_bar(position = "dodge", 
+           stat = "identity") +
+  labs(x = "Group",
+       y = "Percent of Group",
+       fill = "SpEd Status",
+       title = "SpEd Status by Group From 24&25") +
+  scale_y_continuous(labels = scales::percent)
+```

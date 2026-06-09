@@ -1,0 +1,147 @@
+---
+title: "Z-Score Groups Models"
+output: html_document
+date: "2026-02-18"
+editor_options: 
+  chunk_output_type: console
+---
+
+```{r}
+#| label: Library Loading
+#| include: false
+
+library(tidyverse)
+library(rpart.plot)
+library(janitor)
+library(readr)
+library(ggplot2)
+library(readr)
+library(lubridate)
+library(scales)
+library(GGally)
+library(readxl)
+library(ggpubr)
+library(tidymodels)
+library(vip)
+library(ranger)
+```
+
+
+```{r}
+#| label: Data Loading
+
+full_table <- read_csv("/home/rstudio/users/roback/Northfield_Schools/Data/full_table_2_3.csv")
+```
+
+# Data Definition
+
+```{r}
+#| label: Data Definition 2023-24
+
+nhs_24 <- full_table |>
+  filter(School_Year == "2024",
+         !is.na(composite),
+         !is.na(Year_GPA)) |>
+  mutate(gpa_z = (Year_GPA - mean(Year_GPA)) / sd(Year_GPA),
+         act_z = (composite - mean(composite)) / sd(composite),
+         diff = act_z - gpa_z,
+         abs_diff = abs(act_z - gpa_z))
+
+control <- nhs_24 |>
+  slice_min(abs_diff, n = 100) |>
+  select(state_ede_number)
+
+unexpected_achievers <- nhs_24 |>
+  slice_max(diff, n = 100) |>
+  select(state_ede_number)
+
+nhs_24_achievers <- nhs_24 |>
+  mutate(group = case_when(state_ede_number %in% control$state_ede_number ~ "Control",
+                           state_ede_number %in% unexpected_achievers$state_ede_number ~ "Unexpected Achiever",
+                           .default = "No Group"))
+```
+
+```{r}
+#| label: Data Definition 2022-23 & 2023-24
+
+nhs_23_24 <- full_table |>
+  filter(School_Year == "2023" | School_Year == "2024",
+         !is.na(composite),
+         !is.na(Year_GPA)) |>
+  mutate(gpa_z = (Year_GPA - mean(Year_GPA)) / sd(Year_GPA),
+         act_z = (composite - mean(composite)) / sd(composite),
+         diff = act_z - gpa_z,
+         abs_diff = abs(act_z - gpa_z))
+
+control <- nhs_23_24 |>
+  slice_min(abs_diff, n = 100) |>
+  select(state_ede_number)
+
+unexpected_achievers <- nhs_23_24 |>
+  slice_max(diff, n = 100) |>
+  select(state_ede_number)
+
+nhs_23_24_achievers <- nhs_23_24 |>
+  mutate(group = case_when(state_ede_number %in% control$state_ede_number ~ "Control",
+                           state_ede_number %in% unexpected_achievers$state_ede_number ~ "Unexpected Achiever",
+                           .default = "No Group"))
+```
+
+
+```{r}
+#| label: Data Definition 2021-22 & 2022-23 & 2023-24 & 2024-25
+
+nhs_all <- full_table |>
+  filter(School_Year == "2025",
+         !is.na(composite),
+         !is.na(Year_GPA)) |>
+  mutate(gpa_z = (Year_GPA - mean(Year_GPA)) / sd(Year_GPA),
+         act_z = (composite - mean(composite)) / sd(composite),
+         diff = act_z - gpa_z,
+         abs_diff = abs(act_z - gpa_z))
+
+control <- nhs_all |>
+  slice_min(abs_diff, n = 100) |>
+  select(state_ede_number)
+
+unexpected_achievers <- nhs_all |>
+  slice_max(diff, n = 100) |>
+  select(state_ede_number)
+
+nhs_all_achievers <- nhs_all |>
+  mutate(group = case_when(state_ede_number %in% control$state_ede_number ~ "Control",
+                           state_ede_number %in% unexpected_achievers$state_ede_number ~ "Unexpected Achiever",
+                           .default = "No Group"))
+```
+
+```{r}
+
+nhs_all_achievers |> 
+  filter(group != "No Group") |> 
+  group_by(group) |> 
+  count(num_incidents)
+
+nhs_all_achievers |> 
+  filter(group != "No Group") |> 
+  group_by(group) |> 
+  mutate(num_incidents = case_when(
+    is.na(num_incidents) ~ 0,
+    TRUE ~ num_incidents
+  )) |> 
+  summarize(avg_incidents = mean(num_incidents, na.rm=TRUE)) |> 
+  ggplot(aes(x=group, y=avg_incidents)) +
+  geom_col()
+
+nhs_all_achievers |> 
+  filter(group != "No Group") |> 
+  group_by(group) |> 
+  mutate(num_incidents = case_when(
+    is.na(num_incidents) ~ 0,
+    TRUE ~ num_incidents
+  )) |>
+  count(noncompliance > 0)
+  ggplot(aes(x=group, y=))
+
+```
+
+

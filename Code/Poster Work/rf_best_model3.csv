@@ -1,0 +1,11 @@
+variable,group,lagged_predictors,z_score_residual,gpa_change
+sex,5,6,,
+social_skills_level,7,5,6,6
+unexcused_rate,2,2,1,1
+num_stem,6,7,7,7
+num_ap,4,4,3,3
+num_classes,3,3,2,2
+gender,1,1,5,
+SPED Status Change,,,,4
+FRP Status Change,,,,5
+social_skills_change,,,4,
